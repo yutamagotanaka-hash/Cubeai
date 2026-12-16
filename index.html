@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>成長型人工知能シミュレーター - 空間角度・360°×10周探索AI</title>
+  <title>成長型人工知能シミュレーター - 空間角度・360°×10周探索AI（改良版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -68,7 +68,7 @@
               💾 自動保存待機
             </span>
           </h1>
-          <p class="text-[11px] text-slate-400 hidden sm:block truncate">16分割空間×16方位学習・過去バウンド連鎖・5%刻み360°×10周スイープ探索</p>
+          <p class="text-[11px] text-slate-400 hidden sm:block truncate">16分割空間×16方位学習・先読みレイキャスト・進捗差分評価・5%刻み360°×10周スイープ探索</p>
         </div>
       </div>
 
@@ -213,8 +213,8 @@
             </div>
           </div>
           <div class="pt-1 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-800/70">
-            <span>🚫 だめなルート（危険連鎖）学習数</span>
-            <span id="badRouteCountBadge" class="font-mono-num font-semibold text-rose-300">0 パターン</span>
+            <span>🚫 だめなルート / 赤壁認識度</span>
+            <span id="badRouteCountBadge" class="font-mono-num font-semibold text-rose-300">0 パターン · 赤壁認識 0%</span>
           </div>
         </div>
 
@@ -268,7 +268,7 @@
     // =========================================================================
     // 定数定義
     // =========================================================================
-    const STORAGE_KEY = 'autonomous_bounce_ai_save_v3';
+    const STORAGE_KEY = 'autonomous_bounce_ai_save_v4';
     const TILE = 34;
     const COLS = 30;
     const ROWS = 20;
@@ -283,7 +283,7 @@
     const GAME_SHIFT_DEG = 0.3; // 毎ゲーム0.3度ずつ角度をシフト
 
     // =========================================================================
-    // ダンジョンマップ生成クラス（部屋 + 長くクネクネした分岐通路 + 高密度安全赤壁/少量青壁 + 最短距離線）
+    // ダンジョンマップ生成クラス（レイキャスト対応）
     // =========================================================================
     class DungeonMap {
       constructor() {
@@ -307,7 +307,6 @@
         let bestMainPath = [];
         let attempts = 0;
 
-        // 十分に長くクネクネした蛇行メイン通路が生成されるまで複数試行から最良を採用
         while (attempts < 60) {
           attempts++;
           const tempGrid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
@@ -424,7 +423,6 @@
           if (bestMainPath.length >= 60) break;
         }
 
-        // 万が一メイン通路が極端に短い場合の安全フォールバック
         if (!bestGrid || bestMainPath.length === 0) {
           bestGrid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
           for (let y = 7; y <= 12; y++) {
@@ -453,7 +451,7 @@
           h: TILE
         };
 
-        // 3. メイン通路の途中から分岐するクネクネ行き止まり通路を6本追加
+        // 3. 分岐行き止まり通路を6本追加
         const branchCount = 6;
         for (let b = 0; b < branchCount; b++) {
           if (bestMainPath.length < 10) break;
@@ -498,16 +496,78 @@
           }
         }
 
-        // 4. 壁セグメント生成（白ベース＋安全ルール適用高密度赤壁＋少量青壁）
+        // 4. 壁セグメント生成
         this.buildWallsAndSpecials();
 
-        // 5. スタートからゴールまでの最短経路（BFS）＆ 5%刻み地点の算出
+        // 5. 最短経路（BFS）＆ 5%刻み地点の算出
         this.computeShortestPath();
       }
 
       isFloor(x, y) {
         if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return false;
         return this.grid[y][x] === 1;
+      }
+
+      // 指定位置・角度への先読みレイキャスト（最寄りの壁距離・壁種別・ゴール直撃判定を返す）
+      raycast(x, y, angle, maxDist = TILE * 4.5) {
+        const dx = Math.cos(angle);
+        const dy = Math.sin(angle);
+        let minDist = maxDist;
+        let hitWallType = null;
+        let hitGoal = false;
+
+        // 1. 全壁セグメントとの交差判定
+        for (let i = 0; i < this.walls.length; i++) {
+          const w = this.walls[i];
+          const sx = w.x2 - w.x1;
+          const sy = w.y2 - w.y1;
+          const denom = dx * sy - dy * sx;
+          if (Math.abs(denom) < 1e-7) continue;
+
+          const qpx = w.x1 - x;
+          const qpy = w.y1 - y;
+          const t = (qpx * sy - qpy * sx) / denom;
+          const u = (qpx * dy - qpy * dx) / denom;
+
+          if (t > 1.5 && t < minDist && u >= -0.02 && u <= 1.02) {
+            minDist = t;
+            hitWallType = w.type;
+          }
+        }
+
+        // 2. ゴール矩形との交差判定（壁より手前でゴールに届くかチェック）
+        const gr = this.goalRect;
+        const gEdges = [
+          { x1: gr.x, y1: gr.y, x2: gr.x + gr.w, y2: gr.y },
+          { x1: gr.x, y1: gr.y + gr.h, x2: gr.x + gr.w, y2: gr.y + gr.h },
+          { x1: gr.x, y1: gr.y, x2: gr.x, y2: gr.y + gr.h },
+          { x1: gr.x + gr.w, y1: gr.y, x2: gr.x + gr.w, y2: gr.y + gr.h }
+        ];
+        for (let i = 0; i < gEdges.length; i++) {
+          const e = gEdges[i];
+          const sx = e.x2 - e.x1;
+          const sy = e.y2 - e.y1;
+          const denom = dx * sy - dy * sx;
+          if (Math.abs(denom) < 1e-7) continue;
+
+          const qpx = e.x1 - x;
+          const qpy = e.y1 - y;
+          const t = (qpx * sy - qpy * sx) / denom;
+          const u = (qpx * dy - qpy * dx) / denom;
+
+          if (t > 0 && t <= minDist && u >= 0 && u <= 1) {
+            minDist = t;
+            hitGoal = true;
+            hitWallType = 'goal';
+          }
+        }
+
+        return {
+          dist: minDist,
+          normDist: minDist / maxDist,
+          wallType: hitWallType,
+          hitGoal
+        };
       }
 
       buildWallsAndSpecials() {
@@ -542,7 +602,6 @@
           }
         }
 
-        // 赤壁の安全配置候補：曲がり角の正面壁を禁止（通路進行方向に平行な側壁のみ許可）
         const redCandidates = rawWalls.filter((w) => {
           if (w.isRoom || w.isGoal) return false;
           const { cx, cy, dir } = w;
@@ -556,7 +615,7 @@
           if (dir === 'top' || dir === 'bottom') {
             return (leftOpen || rightOpen) && !(upOpen || downOpen);
           } else {
-            return (upOpen || downOpen) && !(leftOpen || rightOpen);
+            return (upOpen || downOpen) && !(leftOpen || downOpen);
           }
         });
 
@@ -565,7 +624,6 @@
           [redCandidates[i], redCandidates[j]] = [redCandidates[j], redCandidates[i]];
         }
 
-        // 赤壁の連続配置禁止＆同一マスの両側封鎖禁止
         const validRedList = [];
         const usedCells = new Set();
 
@@ -599,7 +657,6 @@
           usedCells.add(cellKey);
         }
 
-        // 最大安全配置可能数から約10個減らした数を配置
         const targetRedCount = Math.max(8, validRedList.length - 10);
         let placedRed = 0;
         for (let i = 0; i < Math.min(targetRedCount, validRedList.length); i++) {
@@ -608,7 +665,6 @@
         }
         this.redWallCount = placedRed;
 
-        // 青い壁（速度1.5倍・3秒）は少なめ（3箇所）
         const blueCandidates = rawWalls.filter((w) => w.type === 'white' && !w.isGoal && w.cx >= 4);
         for (let i = blueCandidates.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
@@ -672,7 +728,6 @@
           ? startDist
           : Math.max(1, pathCells.length - 1);
 
-        // 最短距離線上の 5%〜95%（19地点）の座標を計算して見える化用マーカーを生成
         this.milestoneMarkers = [];
         if (this.shortestPathPoints.length > 1) {
           const segLengths = [];
@@ -717,7 +772,6 @@
         }
       }
 
-      // マップデータのシリアライズ（永続化用）
       serialize() {
         return {
           grid: this.grid,
@@ -731,7 +785,6 @@
         };
       }
 
-      // 保存されたマップデータの復元
       restore(data) {
         if (!data || !Array.isArray(data.grid) || data.grid.length !== ROWS || !Array.isArray(data.walls)) {
           return false;
@@ -755,7 +808,7 @@
     }
 
     // =========================================================================
-    // 成長型AIクラス（16分割空間×16方位 + 過去バウンド連鎖 + 5%刻み360°×10周スイープ探索）
+    // 成長型AIクラス（先読みレイキャスト + 進捗差分評価 + 空間方位学習）
     // =========================================================================
     class BounceAgentAI {
       constructor() {
@@ -769,20 +822,22 @@
         this.spatialMemory = new Map();
         this.badChainMemory = new Map();
 
-        this.weights = Array.from({ length: this.rayCount }, () => (Math.random() - 0.5) * 0.4);
-        this.bestWeights = [...this.weights];
         this.bestProgressPct = 0;
         this.bestLaunchAngle = null;
         this.eliteLaunchAngle = null;
         this.bestGoalTime = Infinity;
         this.goalAchievedCount = 0;
         this.credibilityScore = 0;
-        this.explorationRate = 1.0; // 初回は100%ランダム探索から開始
+        this.explorationRate = 1.0;
         this.learnedEpisodes = 0;
         this.globalBestTrajectory = null;
         this.speedRecordUpdates = 0;
         this.stagnantEpisodeStreak = 0;
         this.breakthroughCount = 0;
+
+        // 経験から獲得する「壁色の意味」認識度（最初は0＝何も知らない）
+        this.redWallAwareness = 0.0;
+        this.blueWallAwareness = 0.0;
 
         this.milestoneBestTimes = Array(20).fill(Infinity);
         this.milestoneSweeps = Array.from({ length: 20 }, (_, i) => ({
@@ -795,9 +850,7 @@
           completed: false,
           bestScore: -Infinity,
           bestTime: Infinity,
-          bestLaunchAngle: null,
-          bestSteps: [],
-          bestBounces: []
+          bestLaunchAngle: null
         }));
       }
 
@@ -868,6 +921,7 @@
         }
       }
 
+      // 狭い通路で反対側の壁記憶が混ざるのを防ぐため、自サブセル中心＋直近のみ参照
       getLocalGuidance(x, y) {
         const { sx, sy } = this.getSubCoord(x, y);
         const aggregated = Array.from({ length: ANGLE_BINS }, () => ({
@@ -877,22 +931,27 @@
           deathRisk: 0
         }));
 
-        for (let dy = -1; dy <= 1; dy++) {
-          for (let dx = -1; dx <= 1; dx++) {
-            const nx = sx + dx;
-            const ny = sy + dy;
-            if (nx < 0 || nx >= this.subCols || ny < 0 || ny >= this.subRows) continue;
-            const cell = this.spatialMemory.get(`${nx},${ny}`);
-            if (!cell) continue;
-            const distW = dx === 0 && dy === 0 ? 1.0 : 0.45;
-            for (let b = 0; b < ANGLE_BINS; b++) {
-              const info = cell.bins[b];
-              const netVal = info.value + info.goalLock * 2.6 - info.deathRisk * 2.8 - info.stagnation * 1.6;
-              aggregated[b].score += netVal * distW;
-              aggregated[b].cred = Math.max(aggregated[b].cred, info.credibility * distW);
-              aggregated[b].goalLock = Math.max(aggregated[b].goalLock, info.goalLock * distW);
-              aggregated[b].deathRisk = Math.max(aggregated[b].deathRisk, info.deathRisk * distW);
-            }
+        const offsets = [
+          { dx: 0, dy: 0, w: 1.0 },
+          { dx: 1, dy: 0, w: 0.25 },
+          { dx: -1, dy: 0, w: 0.25 },
+          { dx: 0, dy: 1, w: 0.25 },
+          { dx: 0, dy: -1, w: 0.25 }
+        ];
+
+        for (const off of offsets) {
+          const nx = sx + off.dx;
+          const ny = sy + off.dy;
+          if (nx < 0 || nx >= this.subCols || ny < 0 || ny >= this.subRows) continue;
+          const cell = this.spatialMemory.get(`${nx},${ny}`);
+          if (!cell) continue;
+          for (let b = 0; b < ANGLE_BINS; b++) {
+            const info = cell.bins[b];
+            const netVal = info.value + info.goalLock * 3.0 - info.deathRisk * 3.0 - info.stagnation * 1.8;
+            aggregated[b].score += netVal * off.w;
+            aggregated[b].cred = Math.max(aggregated[b].cred, info.credibility * off.w);
+            aggregated[b].goalLock = Math.max(aggregated[b].goalLock, info.goalLock * off.w);
+            aggregated[b].deathRisk = Math.max(aggregated[b].deathRisk, info.deathRisk * off.w);
           }
         }
 
@@ -949,10 +1008,9 @@
         }
       }
 
-      decideLaunchAngle(x, y, rays) {
+      decideLaunchAngle(x, y, map) {
         const randomAngle = Math.random() * Math.PI * 2;
         const localGuide = this.getLocalGuidance(x, y);
-        const startSweep = this.milestoneSweeps[0];
         const perGameShiftRad = ((this.learnedEpisodes * GAME_SHIFT_DEG) * Math.PI) / 180;
 
         if (this.learnedEpisodes === 0) {
@@ -960,50 +1018,51 @@
         }
 
         if (this.goalAchievedCount > 0 && this.eliteLaunchAngle !== null) {
-          const shiftedElite = this.normalizeAngle(this.eliteLaunchAngle + Math.sin(perGameShiftRad) * 0.04);
-          return this.blendAngles(shiftedElite, randomAngle, 0.04);
+          const shiftedElite = this.normalizeAngle(this.eliteLaunchAngle + Math.sin(perGameShiftRad) * 0.03);
+          return this.blendAngles(shiftedElite, randomAngle, 0.03);
         }
 
-        if (this.stagnantEpisodeStreak >= 4 && this.bestLaunchAngle !== null) {
-          const exploreSpread = Math.min(0.65, 0.18 + (this.stagnantEpisodeStreak - 4) * 0.045);
-          return this.blendAngles(this.bestLaunchAngle, randomAngle, exploreSpread);
-        }
+        // 24方位の先読みレイキャストと空間記憶を統合して発射角を評価
+        let bestAng = randomAngle;
+        let bestScore = -Infinity;
+        const samples = 24;
+        for (let i = 0; i < samples; i++) {
+          const ang = this.normalizeAngle(((i / samples) * Math.PI * 2) + perGameShiftRad);
+          const bin = this.angleToBin(ang);
+          const binInfo = localGuide.bins[bin];
+          const look = map.raycast(x, y, ang, TILE * 6.0);
 
-        if (this.bestProgressPct >= 0.12 && this.bestLaunchAngle !== null) {
-          const shiftedBest = this.normalizeAngle(
-            this.bestLaunchAngle + ((Math.random() - 0.5) * 4 * GAME_SHIFT_DEG * Math.PI) / 180
-          );
-          return this.blendAngles(shiftedBest, randomAngle, 0.16);
-        }
+          let score = binInfo.score * 1.4 - binInfo.deathRisk * 2.5;
+          // 部屋の出口のように遠くまで見通せる方向へ好奇心・開拓ボーナス
+          score += look.normDist * 1.45;
+          if (look.wallType === 'red' && this.redWallAwareness > 0) {
+            score -= 3.0 * this.redWallAwareness * (1.0 - look.normDist * 0.5);
+          }
+          if (this.bestLaunchAngle !== null) {
+            let diff = Math.abs(ang - this.bestLaunchAngle);
+            if (diff > Math.PI) diff = Math.PI * 2 - diff;
+            score += (1.0 - diff / Math.PI) * (this.stagnantEpisodeStreak >= 4 ? 0.4 : 1.3);
+          }
+          score += (Math.random() - 0.5) * this.explorationRate * 2.2;
 
-        if (startSweep && startSweep.completed && startSweep.bestLaunchAngle !== null) {
-          return this.blendAngles(startSweep.bestLaunchAngle, randomAngle, 0.05);
-        }
-
-        if (startSweep && !startSweep.completed) {
-          const sweepTarget = this.getCurrentSweepTarget();
-          if (sweepTarget && sweepTarget.index === 0) {
-            return sweepTarget.targetAngle;
+          if (score > bestScore) {
+            bestScore = score;
+            bestAng = ang;
           }
         }
 
-        if (localGuide.hasGuidance) {
-          const shiftedLearned = this.normalizeAngle(localGuide.bestAngle + perGameShiftRad * 0.15);
-          return this.blendAngles(shiftedLearned, randomAngle, this.explorationRate);
-        }
-
-        return randomAngle;
+        return this.blendAngles(bestAng, randomAngle, this.explorationRate * 0.25);
       }
 
-      decideBounceAngle(x, y, inAngle, normalAngle, wallType, rays, recentBounces, currentDwell, currentProgressPct) {
+      decideBounceAngle(x, y, inAngle, normalAngle, wallType, map, recentBounces, currentDwell, currentProgressPct) {
         const { sx, sy } = this.getSubCoord(x, y);
         const localGuide = this.getLocalGuidance(x, y);
         const prevBounce = Array.isArray(recentBounces) && recentBounces.length > 0
           ? recentBounces[recentBounces.length - 1]
           : null;
 
-        const dwellFactor = Math.min(1.0, (currentDwell || 0) / 3.0);
-        const isStuck = (currentDwell || 0) >= 2.2;
+        const dwellFactor = Math.min(1.0, (currentDwell || 0) / 2.5);
+        const isStuck = (currentDwell || 0) >= 1.8;
         const currentIdx = Math.min(19, Math.max(0, Math.floor((currentProgressPct || 0) * 20)));
         const currentSweep = this.milestoneSweeps[currentIdx] || null;
         const sweepTarget = this.getCurrentSweepTarget();
@@ -1026,82 +1085,129 @@
 
         let bestCandidateAngle = mirrorAngle;
         let bestCandidateScore = -Infinity;
-        let bestCandidateCred = 0;
         let bestCandidateGoalLock = 0;
+        let bestLookAhead = null;
 
-        const candidateCount = 15;
+        // 19候補（壁と平行に近い浅い角度 ±0.48π まで広げて1マス通路を通り抜けやすくする）
+        const candidateCount = 19;
         for (let i = 0; i < candidateCount; i++) {
-          const offset = ((i / (candidateCount - 1)) - 0.5) * (Math.PI * 0.92);
+          const offset = ((i / (candidateCount - 1)) - 0.5) * (Math.PI * 0.96);
           const candAngle = this.normalizeAngle(normalAngle + offset);
 
-          if (Math.cos(candAngle) * nx + Math.sin(candAngle) * ny <= 0.12) {
+          const normalDot = Math.cos(candAngle) * nx + Math.sin(candAngle) * ny;
+          if (normalDot <= 0.06) {
             continue;
           }
 
           const outBin = this.angleToBin(candAngle);
           const binInfo = localGuide.bins[outBin];
 
-          // 1. 空間記憶・危険回避・ゴールロック評価
-          let score = binInfo.score * 1.4;
-          score -= binInfo.deathRisk * 3.5;
+          // ★ 先読みレイキャスト（視覚による壁色・距離・ゴールの検知）
+          const look = map.raycast(x, y, candAngle, TILE * 4.5);
 
-          // 2. 過去バウンド連鎖（だめなルート連鎖）への忌避ペナルティ
+          // 1. 空間記憶・危険回避・ゴールロック評価
+          let score = binInfo.score * 1.5;
+          score -= binInfo.deathRisk * 3.8;
+
+          // 2. ゴール視認時の超優先ロック
+          if (look.hitGoal) {
+            score += 9.0;
+          }
+
+          // 3. 赤壁の先読み回避（赤壁で死んだ経験から学習した危険認識度を使用）
+          if (look.wallType === 'red' && this.redWallAwareness > 0) {
+            const proximity = 1.0 - Math.min(1.0, look.dist / (TILE * 3.5));
+            // 目の前（通路の反対側など）に赤壁がある場合は強烈に回避
+            const instantDanger = look.dist < TILE * 1.45 ? 2.2 : 1.0;
+            score -= (3.8 * proximity + 1.5) * this.redWallAwareness * instantDanger;
+          }
+
+          // 4. 見通し距離ボーナス＆ピンポン往復ペナルティ
+          if (look.wallType !== 'red' || this.redWallAwareness < 0.2) {
+            // 奥まで見通せる方向（通路の進行方向）を高く評価
+            score += look.normDist * 2.1;
+            // すぐ向かいの壁に垂直にぶつかる（ピンポンになる）角度を減点
+            if (look.dist < TILE * 1.15) {
+              score -= 1.65;
+            }
+          }
+
+          // 5. 青壁（速度1.5倍）の学習済み活用ボーナス
+          if (look.wallType === 'blue' && this.blueWallAwareness > 0 && look.dist > TILE * 1.1) {
+            score += 0.55 * this.blueWallAwareness;
+          }
+
+          // 6. 過去バウンド連鎖（だめなルート連鎖）への忌避ペナルティ
           const chainKey = this.makeBounceChainKey(prevBounce, sx, sy, outBin);
           const badChainScore = this.badChainMemory.get(chainKey) || 0;
-          score -= badChainScore * 2.8;
+          score -= badChainScore * 3.2;
 
-          // 3. 未知空間への開拓ボーナス（好奇心バイアス）
-          const lookAheadX = x + Math.cos(candAngle) * (TILE * 0.75);
-          const lookAheadY = y + Math.sin(candAngle) * (TILE * 0.75);
+          // 7. 未知空間への開拓ボーナス
+          const probeDist = Math.min(look.dist * 0.6, TILE * 0.85);
+          const lookAheadX = x + Math.cos(candAngle) * probeDist;
+          const lookAheadY = y + Math.sin(candAngle) * probeDist;
           const aheadSub = this.getSubCoord(lookAheadX, lookAheadY);
           const aheadCell = this.spatialMemory.get(`${aheadSub.sx},${aheadSub.sy}`);
           const aheadVisits = aheadCell ? aheadCell.visits : 0;
-          const noveltyBonus = 1.15 / (1 + aheadVisits * 0.12);
-          score += noveltyBonus * (isAtFrontier ? 1.65 : 0.85);
+          const noveltyBonus = 1.1 / (1 + aheadVisits * 0.14);
+          score += noveltyBonus * (isAtFrontier ? 1.55 : 0.75);
 
-          // 4. 物理反射（鏡面反射）との自然な整合性
-          let mirrorDiff = Math.abs(candAngle - mirrorAngle);
-          if (mirrorDiff > Math.PI) mirrorDiff = Math.PI * 2 - mirrorDiff;
-          score += (1.0 - mirrorDiff / Math.PI) * 0.75;
+          // 8. 物理反射（鏡面反射）との自然な整合性（ただし目の前が危険な場合は無効）
+          if (look.dist >= TILE * 1.2 && look.wallType !== 'red') {
+            let mirrorDiff = Math.abs(candAngle - mirrorAngle);
+            if (mirrorDiff > Math.PI) mirrorDiff = Math.PI * 2 - mirrorDiff;
+            score += (1.0 - mirrorDiff / Math.PI) * 0.55;
+          }
 
-          // 5. スイープ探索角度との一致ボーナス
+          // 9. スイープ探索角度との一致ボーナス（壁から反射可能な有効範囲向きのときのみ適用）
           if (isCurrentSweepExploring && sweepTarget) {
-            let sweepDiff = Math.abs(candAngle - sweepTarget.targetAngle);
-            if (sweepDiff > Math.PI) sweepDiff = Math.PI * 2 - sweepDiff;
-            score += (1.0 - sweepDiff / Math.PI) * (isImmediateTip ? 2.4 : 1.1);
+            const sweepDot = Math.cos(sweepTarget.targetAngle) * nx + Math.sin(sweepTarget.targetAngle) * ny;
+            if (sweepDot > 0.05) {
+              let sweepDiff = Math.abs(candAngle - sweepTarget.targetAngle);
+              if (sweepDiff > Math.PI) sweepDiff = Math.PI * 2 - sweepDiff;
+              score += (1.0 - sweepDiff / Math.PI) * (isImmediateTip ? 1.8 : 0.9);
+            }
           }
 
-          // 6. 停滞時は逆方向・別角度への脱出ボーナス
+          // 10. 停滞時は別角度への脱出ボーナス
           if (isStuck) {
-            score += (Math.random() - 0.3) * 2.5 * dwellFactor;
+            score += (Math.random() - 0.25) * 2.8 * dwellFactor;
           }
 
-          // 7. 探索ノイズ（停滞連続や最前線では探索幅を広げる）
+          // 11. 探索ノイズ（初期は広く、学習が進むにつれて収束）
           const noiseScale = isImmediateTip
-            ? Math.max(0.35, this.explorationRate * 0.9)
+            ? Math.max(0.22, this.explorationRate * 0.75)
             : isAtFrontier
-              ? Math.max(0.22, this.explorationRate * 0.65)
-              : this.explorationRate * 0.45;
-          score += (Math.random() - 0.5) * noiseScale * 2.2;
+              ? Math.max(0.15, this.explorationRate * 0.55)
+              : this.explorationRate * 0.38;
+          score += (Math.random() - 0.5) * noiseScale * 2.0;
 
           if (score > bestCandidateScore) {
             bestCandidateScore = score;
             bestCandidateAngle = candAngle;
-            bestCandidateCred = binInfo.cred;
             bestCandidateGoalLock = binInfo.goalLock;
+            bestLookAhead = look;
           }
         }
 
-        // ゴール達成済みエリアや確定区間では高精度に再現
-        if (bestCandidateGoalLock >= 0.4 || (currentSweep && currentSweep.completed && bestCandidateCred >= 0.35)) {
+        // ゴール直視時やゴール記憶ロック時は高精度に確定角度を採用
+        if ((bestLookAhead && bestLookAhead.hitGoal) || bestCandidateGoalLock >= 0.45) {
           return bestCandidateAngle;
         }
 
-        const randomSpread = isImmediateTip
-          ? Math.max(0.18, this.explorationRate * 0.5)
-          : this.explorationRate * 0.35;
+        // 安全な最良候補にわずかな探索ゆらぎをブレンド（ただし赤壁に突っ込む方向へはブレさせない）
+        const randomSpread = Math.min(0.25, this.explorationRate * 0.25);
         const randomBounce = this.normalizeAngle(normalAngle + (Math.random() - 0.5) * Math.PI * 0.85);
-        return this.blendAngles(bestCandidateAngle, randomBounce, randomSpread);
+        const blended = this.blendAngles(bestCandidateAngle, randomBounce, randomSpread);
+
+        if (this.redWallAwareness >= 0.35) {
+          const checkBlended = map.raycast(x, y, blended, TILE * 2.2);
+          if (checkBlended.wallType === 'red' && checkBlended.dist < TILE * 1.4) {
+            return bestCandidateAngle;
+          }
+        }
+
+        return blended;
       }
 
       learnFromEpisode(episodeData) {
@@ -1113,7 +1219,8 @@
           launchAngle,
           steps,
           bounces,
-          milestoneTimes
+          milestoneTimes,
+          usedBlueBoost
         } = episodeData;
 
         this.learnedEpisodes += 1;
@@ -1126,12 +1233,21 @@
           this.stagnantEpisodeStreak += 1;
         }
 
+        // 壁の色と効果の経験学習
+        if (deathReason === 'red_wall') {
+          this.redWallAwareness = Math.min(1.0, this.redWallAwareness + 0.35);
+        } else if (this.redWallAwareness > 0) {
+          this.redWallAwareness = Math.min(1.0, this.redWallAwareness + 0.02);
+        }
+        if (usedBlueBoost) {
+          this.blueWallAwareness = Math.min(1.0, this.blueWallAwareness + 0.25);
+        }
+
         // 停滞が続く場合は既存ルートの過剰固執を冷却して新しい道を探索させる
         if (this.stagnantEpisodeStreak >= 3) {
           this.applyMannerismCooling(0.92);
         }
 
-        // 同じボトルネック区間で6回連続停滞したら、確定ロックを一部解除して再探索を発動
         if (this.stagnantEpisodeStreak >= 6 && this.goalAchievedCount === 0) {
           const bottleneckIdx = Math.min(19, Math.max(0, Math.floor(this.bestProgressPct * 20)));
           for (let i = Math.max(0, bottleneckIdx - 2); i <= bottleneckIdx; i++) {
@@ -1142,7 +1258,7 @@
               sw.passedNextCount = Math.max(0, sw.passedNextCount - 1);
             }
           }
-          this.explorationRate = Math.min(0.85, this.explorationRate + 0.25);
+          this.explorationRate = Math.min(0.80, this.explorationRate + 0.20);
           this.stagnantEpisodeStreak = 0;
           this.breakthroughCount += 1;
         }
@@ -1163,7 +1279,6 @@
             this.speedRecordUpdates += 1;
           }
 
-          // 「序盤だけ速くてすぐ死ぬ動き」がベスト記録を上書きしないよう、総合スコア（到達率＋速度）で判定
           const runQuality = maxProgressPct * 100 + (Number.isFinite(t) ? Math.max(0, 30 - t) * 0.2 : 0);
           if (runQuality > sw.bestScore) {
             sw.bestScore = runQuality;
@@ -1193,28 +1308,43 @@
           }
         }
 
-        // 通過したサブブロック×角度への正の学習（進捗率%と時間効率に応じた報酬）
-        const timeEfficiency = Math.max(0.25, 1.0 - (elapsedTime / MAX_EPISODE_TIME) * 0.55);
-        const episodeReward = maxProgressPct * timeEfficiency * (reachedGoal ? 2.2 : 1.0);
-
+        // ★ ステップごとの「リアルタイム進捗差分（Δprogress）」による学習（逆走への誤報酬を防止）
         for (let i = 0; i < steps.length; i++) {
           const st = steps[i];
+          const nextProg = i + 1 < steps.length
+            ? steps[i + 1].rawProgress
+            : (reachedGoal ? 1.0 : st.rawProgress);
+          const deltaProg = nextProg - st.rawProgress;
+
           const { sx, sy } = this.getSubCoord(st.x, st.y);
           const cell = this.getSubCellData(sx, sy);
           cell.visits += 1;
           const bin = this.angleToBin(st.angle);
           const info = cell.bins[bin];
 
-          const progressWeight = 0.4 + (st.progressPct || 0) * 0.8;
-          info.value = Math.min(5.0, info.value * 0.96 + episodeReward * 0.32 * progressWeight);
-          info.credibility = Math.min(1.0, info.credibility * 0.95 + maxProgressPct * 0.22);
-
           if (reachedGoal) {
-            info.goalLock = Math.min(1.0, info.goalLock + 0.55);
+            info.value = Math.min(5.0, info.value + 0.65);
+            info.goalLock = Math.min(1.0, info.goalLock + 0.65);
+            info.credibility = Math.min(1.0, info.credibility + 0.35);
+          } else if (deltaProg > 0.002) {
+            // 実際にゴールへ近づいたステップのみ正の強化
+            const gain = Math.min(0.6, deltaProg * 14.0);
+            info.value = Math.min(5.0, info.value * 0.96 + gain);
+            info.credibility = Math.min(1.0, info.credibility * 0.95 + gain * 0.5);
+          } else if (deltaProg < -0.004) {
+            // 後退・逆走ステップは減点
+            if (info.goalLock < 0.2) {
+              info.value = Math.max(-3.0, info.value - Math.min(0.45, Math.abs(deltaProg) * 10.0));
+              info.stagnation = Math.min(3.5, info.stagnation + 0.15);
+            }
           }
         }
 
-        // バウンド地点の学習（成功バウンド強化 & 死亡直前の失敗バウンド・連鎖ペナルティ）
+        // ★ バウンド地点の学習（バウンド前後の進捗差分 Δprogress で個別評価）
+        const finalProg = reachedGoal
+          ? 1.0
+          : (steps.length > 0 ? steps[steps.length - 1].rawProgress : maxProgressPct);
+
         for (let i = 0; i < bounces.length; i++) {
           const b = bounces[i];
           const { sx, sy } = this.getSubCoord(b.x, b.y);
@@ -1224,41 +1354,52 @@
           const prevB = i > 0 ? bounces[i - 1] : null;
           const chainKey = this.makeBounceChainKey(prevB, sx, sy, outBin);
 
+          const nextBounceProg = i + 1 < bounces.length ? bounces[i + 1].rawProgress : finalProg;
+          const bounceDelta = nextBounceProg - b.rawProgress;
+
           const distFromEnd = bounces.length - 1 - i;
           const isFailedEnd = !reachedGoal && (deathReason === 'red_wall' || deathReason === 'timeout');
 
-          if (isFailedEnd && distFromEnd <= 3) {
-            // だめなルート（死亡直前1〜4バウンド）の記憶
-            const penalty = (4 - distFromEnd) * 0.45;
+          if (isFailedEnd && distFromEnd <= 2) {
+            // 死亡直前の危険バウンド・連鎖の記憶
+            const penalty = (3 - distFromEnd) * 0.55;
             info.deathRisk = Math.min(4.0, info.deathRisk + penalty);
-            info.value = Math.max(-3.0, info.value - penalty * 0.65);
+            info.value = Math.max(-3.5, info.value - penalty * 0.8);
             if (deathReason === 'timeout') {
-              info.stagnation = Math.min(3.5, info.stagnation + 0.5);
+              info.stagnation = Math.min(3.5, info.stagnation + 0.6);
             }
             const prevChainVal = this.badChainMemory.get(chainKey) || 0;
-            this.badChainMemory.set(chainKey, Math.min(5.0, prevChainVal + penalty * 0.7));
-          } else {
-            // 安全に先へ進めたバウンドの強化
-            info.value = Math.min(5.0, info.value + episodeReward * 0.45);
-            info.credibility = Math.min(1.0, info.credibility + maxProgressPct * 0.25);
-            info.deathRisk = Math.max(0, info.deathRisk - 0.12);
+            this.badChainMemory.set(chainKey, Math.min(5.0, prevChainVal + penalty * 0.85));
+          } else if (reachedGoal || bounceDelta > 0.005) {
+            // 実際に前進を生み出したバウンドの強化
+            const reward = reachedGoal ? 1.2 : Math.min(1.1, bounceDelta * 18.0);
+            info.value = Math.min(5.0, info.value + reward);
+            info.credibility = Math.min(1.0, info.credibility + (reachedGoal ? 0.4 : Math.min(0.3, bounceDelta * 4.0)));
+            info.deathRisk = Math.max(0, info.deathRisk - 0.15);
+            info.stagnation = Math.max(0, info.stagnation - 0.2);
             if (reachedGoal) {
-              info.goalLock = Math.min(1.0, info.goalLock + 0.65);
+              info.goalLock = Math.min(1.0, info.goalLock + 0.7);
             }
             if (this.badChainMemory.has(chainKey)) {
-              const reduced = this.badChainMemory.get(chainKey) - 0.25;
+              const reduced = this.badChainMemory.get(chainKey) - 0.3;
               if (reduced <= 0.05) {
                 this.badChainMemory.delete(chainKey);
               } else {
                 this.badChainMemory.set(chainKey, reduced);
               }
             }
+          } else {
+            // 前進しなかった（停滞・後退した）バウンドへのペナルティ
+            if (info.goalLock < 0.2) {
+              info.value = Math.max(-3.0, info.value - 0.25);
+              info.stagnation = Math.min(3.5, info.stagnation + 0.35);
+            }
           }
         }
 
-        // 死亡直前のアプローチ軌跡（約2秒分）にもだめなルートペナルティを付与
+        // 死亡直前のアプローチ軌跡にも危険ペナルティを付与
         if (!reachedGoal && steps.length > 0) {
-          const dangerTail = steps.slice(-45);
+          const dangerTail = steps.slice(-35);
           for (let i = 0; i < dangerTail.length; i++) {
             const st = dangerTail[i];
             const ratio = (i + 1) / dangerTail.length;
@@ -1275,7 +1416,6 @@
           }
         }
 
-        // メモリ上限管理（肥大化によるブラウザ速度低下防止）
         if (this.badChainMemory.size > 1500) {
           const keys = Array.from(this.badChainMemory.keys());
           for (let i = 0; i < 300; i++) {
@@ -1284,8 +1424,8 @@
         }
 
         // ランダム探索率を徐々に収束（100% → 収束）
-        const decay = reachedGoal ? 0.92 : (improvedRecord ? 0.96 : 0.985);
-        const minExplore = this.goalAchievedCount > 0 ? 0.05 : 0.14;
+        const decay = reachedGoal ? 0.90 : (improvedRecord ? 0.94 : 0.975);
+        const minExplore = this.goalAchievedCount > 0 ? 0.04 : 0.12;
         this.explorationRate = Math.max(minExplore, this.explorationRate * decay);
 
         // 学習の信憑性スコア（0〜100%）の算出
@@ -1309,6 +1449,8 @@
           speedRecordUpdates: this.speedRecordUpdates,
           stagnantEpisodeStreak: this.stagnantEpisodeStreak,
           breakthroughCount: this.breakthroughCount,
+          redWallAwareness: this.redWallAwareness,
+          blueWallAwareness: this.blueWallAwareness,
           milestoneBestTimes: this.milestoneBestTimes.map((t) => (Number.isFinite(t) ? t : null)),
           milestoneSweeps: this.milestoneSweeps.map((sw) => ({
             index: sw.index,
@@ -1342,6 +1484,8 @@
         this.speedRecordUpdates = Number(data.speedRecordUpdates) || 0;
         this.stagnantEpisodeStreak = Number(data.stagnantEpisodeStreak) || 0;
         this.breakthroughCount = Number(data.breakthroughCount) || 0;
+        this.redWallAwareness = Math.max(0, Math.min(1, Number(data.redWallAwareness) || 0));
+        this.blueWallAwareness = Math.max(0, Math.min(1, Number(data.blueWallAwareness) || 0));
 
         if (Array.isArray(data.milestoneBestTimes) && data.milestoneBestTimes.length === 20) {
           this.milestoneBestTimes = data.milestoneBestTimes.map((t) => (typeof t === 'number' ? t : Infinity));
@@ -1356,7 +1500,6 @@
             target.degInLap = Number(sw.degInLap) || 0;
             target.reachedCount = Number(sw.reachedCount) || 0;
             target.passedNextCount = Number(sw.passedNextCount) || 0;
-            // 未到達区間の誤確定を自動修復
             target.completed = Boolean(sw.completed) && i <= maxReachableIdx;
             target.bestScore = typeof sw.bestScore === 'number' ? sw.bestScore : -Infinity;
             target.bestTime = typeof sw.bestTime === 'number' ? sw.bestTime : Infinity;
@@ -1402,6 +1545,8 @@
 
         this.episodeTimer = 0;
         this.currentMaxProgress = 0;
+        this.currentRawProgress = 0;
+        this.usedBlueBoostInEpisode = false;
         this.currentMilestoneTimes = Array(20).fill(Infinity);
         this.episodeSteps = [];
         this.episodeBounces = [];
@@ -1416,7 +1561,6 @@
         this.agent = null;
         this.lastFrameTime = performance.now();
 
-        // 保存データがあれば自動復元
         const restored = this.loadFromStorage();
 
         this.bindUI();
@@ -1452,7 +1596,6 @@
         }
       }
 
-      // localStorage へ全状態を保存（100倍速時の過剰I/Oによるフリーズ防止スロットリング付き）
       saveToStorage(force = false) {
         const nowMs = performance.now();
         if (!force && nowMs - this.lastSaveTimestamp < 1500) {
@@ -1462,7 +1605,7 @@
 
         try {
           const payload = {
-            version: 1,
+            version: 2,
             savedAt: Date.now(),
             episode: this.episode,
             totalScore: this.totalScore,
@@ -1529,7 +1672,7 @@
         try {
           this.saveToStorage(true);
           const payload = {
-            version: 1,
+            version: 2,
             exportedAt: new Date().toISOString(),
             episode: this.episode,
             totalScore: this.totalScore,
@@ -1694,31 +1837,10 @@
         }
       }
 
-      castSensorRays(x, y) {
-        const rays = [];
-        for (let i = 0; i < this.ai.rayCount; i++) {
-          const angle = (i / this.ai.rayCount) * Math.PI * 2;
-          const dx = Math.cos(angle);
-          const dy = Math.sin(angle);
-          let dist = 0;
-          const maxDist = TILE * 3.5;
-          const stepSize = 6;
-          while (dist < maxDist) {
-            dist += stepSize;
-            const gx = Math.floor((x + dx * dist) / TILE);
-            const gy = Math.floor((y + dy * dist) / TILE);
-            if (!this.map.isFloor(gx, gy)) break;
-          }
-          rays.push(dist / maxDist);
-        }
-        return rays;
-      }
-
       spawnAgent() {
         const sx = this.map.spawnPos.x;
         const sy = this.map.spawnPos.y;
-        const rays = this.castSensorRays(sx, sy);
-        const launchAngle = this.ai.decideLaunchAngle(sx, sy, rays);
+        const launchAngle = this.ai.decideLaunchAngle(sx, sy, this.map);
         const baseSpeed = 165;
 
         this.agent = {
@@ -1735,6 +1857,8 @@
 
         this.episodeTimer = 0;
         this.currentMaxProgress = 0;
+        this.currentRawProgress = 0;
+        this.usedBlueBoostInEpisode = false;
         this.currentMilestoneTimes = Array(20).fill(Infinity);
         this.episodeSteps = [];
         this.episodeBounces = [];
@@ -1743,26 +1867,26 @@
         this.currentSubDwell = 0;
       }
 
-      measureShortestProgress(x, y) {
+      // 現在のリアルタイム進捗率（後退したら下がる値：ステップ＆バウンドの差分学習用）
+      measureRawProgress(x, y) {
         const gx = Math.floor(x / TILE);
         const gy = Math.floor(y / TILE);
-        if (!this.map.isFloor(gx, gy)) return this.currentMaxProgress;
+        if (!this.map.isFloor(gx, gy)) return this.currentRawProgress;
 
         const cellDist = this.map.distToGoal[gy]?.[gx];
-        if (!Number.isFinite(cellDist)) return this.currentMaxProgress;
+        if (!Number.isFinite(cellDist)) return this.currentRawProgress;
 
         const total = Math.max(1, this.map.totalShortestSteps);
         const cellCenterX = (gx + 0.5) * TILE;
         const cellCenterY = (gy + 0.5) * TILE;
-        const subOffset = Math.max(-0.4, Math.min(0.4, (x - cellCenterX) / TILE * 0.25));
+        const subOffset = Math.max(-0.4, Math.min(0.4, ((x - cellCenterX) / TILE) * 0.25));
 
         const rawPct = Math.max(0, Math.min(0.995, (total - cellDist + subOffset) / total));
 
-        // ぴょこぴょこ飛び値防止（BFS距離整合）：1ステップで極端なジャンプをしないよう制限
-        if (rawPct - this.currentMaxProgress > 0.08) {
-          return this.currentMaxProgress;
+        if (Math.abs(rawPct - this.currentRawProgress) > 0.09) {
+          return this.currentRawProgress;
         }
-        return Math.max(this.currentMaxProgress, rawPct);
+        return rawPct;
       }
 
       spawnBurstParticles(x, y, color, count = 14) {
@@ -1785,6 +1909,7 @@
       handleGoal() {
         if (!this.agent || !this.agent.alive) return;
         this.agent.alive = false;
+        this.currentRawProgress = 1.0;
         this.currentMaxProgress = 1.0;
         this.currentMilestoneTimes[19] = Math.min(this.currentMilestoneTimes[19], this.episodeTimer);
 
@@ -1801,7 +1926,8 @@
           launchAngle: this.agent.launchAngle,
           steps: this.episodeSteps,
           bounces: this.episodeBounces,
-          milestoneTimes: this.currentMilestoneTimes
+          milestoneTimes: this.currentMilestoneTimes,
+          usedBlueBoost: this.usedBlueBoostInEpisode
         });
 
         this.addLog(`🎉 ゴール到達！ (${this.episodeTimer.toFixed(1)}秒 / 累計評価点: ${this.totalScore})`);
@@ -1828,7 +1954,8 @@
           launchAngle: this.agent.launchAngle,
           steps: this.episodeSteps,
           bounces: this.episodeBounces,
-          milestoneTimes: this.currentMilestoneTimes
+          milestoneTimes: this.currentMilestoneTimes,
+          usedBlueBoost: this.usedBlueBoostInEpisode
         });
 
         const reasonLabel = reason === 'red_wall' ? '赤壁衝突' : '30秒時間切れ';
@@ -1841,7 +1968,6 @@
       }
 
       stepPhysics(dt) {
-        // パーティクル更新
         for (let i = this.particles.length - 1; i >= 0; i--) {
           const p = this.particles[i];
           p.x += p.vx * dt;
@@ -1850,7 +1976,6 @@
           if (p.life <= 0) this.particles.splice(i, 1);
         }
 
-        // リスポーン待機カウントダウン（倍速対応）
         if (this.respawnTimer > 0) {
           this.respawnTimer -= dt;
           if (this.respawnTimer <= 0) {
@@ -1877,7 +2002,6 @@
         const prevX = ag.x;
         const prevY = ag.y;
 
-        // ステップ移動を細分化してトンネル貫通を防止
         const totalMoveDist = ag.baseSpeed * speedScale * dt;
         const subSteps = Math.max(1, Math.ceil(totalMoveDist / 4));
         const subDt = dt / subSteps;
@@ -1887,7 +2011,6 @@
           const nx = ag.x + ag.vx * speedScale * subDt;
           const ny = ag.y + ag.vy * speedScale * subDt;
 
-          // 壁衝突判定
           let collidedWall = null;
           let pushX = 0;
           let pushY = 0;
@@ -1923,7 +2046,6 @@
             ag.x = nx + pushX;
             ag.y = ny + pushY;
 
-            // 床外脱出ガード＆角スタック防止
             const checkGx = Math.floor(ag.x / TILE);
             const checkGy = Math.floor(ag.y / TILE);
             if (!this.map.isFloor(checkGx, checkGy)) {
@@ -1935,53 +2057,53 @@
               ag.y = prevY + (tileCenterY - prevY) * 0.15;
             }
 
-            // 赤壁衝突：即死 (-1点)
             if (collidedWall.type === 'red') {
               this.handleDeath('red_wall');
               return;
             }
 
-            // 青壁衝突：3秒間 速度1.5倍（重複延長なし）
             if (collidedWall.type === 'blue') {
+              this.usedBlueBoostInEpisode = true;
               if (ag.boostTimer <= 0) {
                 ag.boostTimer = BOOST_DURATION;
                 this.spawnBurstParticles(ag.x, ag.y, '#3b82f6', 10);
               }
             }
 
-            // バウンド角度決定（AIによる空間×方位学習反射）
             const inAngle = Math.atan2(ag.vy, ag.vx);
             const normalAngle = Math.atan2(collidedWall.normY, collidedWall.normX);
-            const rays = this.castSensorRays(ag.x, ag.y);
             const outAngle = this.ai.decideBounceAngle(
               ag.x,
               ag.y,
               inAngle,
               normalAngle,
               collidedWall.type,
-              rays,
+              this.map,
               this.episodeBounces,
               this.currentSubDwell,
-              this.currentMaxProgress
+              this.currentRawProgress
             );
 
             ag.vx = Math.cos(outAngle) * ag.baseSpeed;
             ag.vy = Math.sin(outAngle) * ag.baseSpeed;
 
+            const subAtBounce = this.ai.getSubCoord(ag.x, ag.y);
             this.episodeBounces.push({
               x: ag.x,
               y: ag.y,
+              sx: subAtBounce.sx,
+              sy: subAtBounce.sy,
               inAngle,
               outAngle,
               wallType: collidedWall.type,
-              time: this.episodeTimer
+              time: this.episodeTimer,
+              rawProgress: this.currentRawProgress
             });
           } else {
             ag.x = nx;
             ag.y = ny;
           }
 
-          // ゴール到達判定
           const gr = this.map.goalRect;
           if (
             ag.x >= gr.x + 3 &&
@@ -1994,10 +2116,12 @@
           }
         }
 
-        // 進捗率（減少しないスコア）＆ 5%刻みマイルストーン到達タイム計測
-        const newProgress = this.measureShortestProgress(ag.x, ag.y);
-        if (newProgress > this.currentMaxProgress) {
-          this.currentMaxProgress = newProgress;
+        // リアルタイム進捗と最高到達進捗（HUD表示用の減らないスコア）を更新
+        const rawProg = this.measureRawProgress(ag.x, ag.y);
+        this.currentRawProgress = rawProg;
+
+        if (rawProg > this.currentMaxProgress) {
+          this.currentMaxProgress = rawProg;
           const reachedIdx = Math.min(19, Math.floor(this.currentMaxProgress * 20) - 1);
           for (let m = 0; m <= reachedIdx; m++) {
             if (!Number.isFinite(this.currentMilestoneTimes[m])) {
@@ -2006,7 +2130,6 @@
           }
         }
 
-        // サブブロック滞在時間と移動軌跡の記録
         const sub = this.ai.getSubCoord(ag.x, ag.y);
         const subKey = `${sub.sx},${sub.sy}`;
         if (subKey === this.lastRecordedSubKey) {
@@ -2018,6 +2141,7 @@
             x: ag.x,
             y: ag.y,
             angle: Math.atan2(ag.vy, ag.vx),
+            rawProgress: this.currentRawProgress,
             progressPct: this.currentMaxProgress
           });
         }
@@ -2034,11 +2158,9 @@
         const ctx = this.ctx;
         ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
-        // 背景グリッド
         ctx.fillStyle = '#060911';
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
-        // 床タイル描画
         for (let y = 0; y < ROWS; y++) {
           for (let x = 0; x < COLS; x++) {
             if (this.map.isFloor(x, y)) {
@@ -2053,7 +2175,6 @@
           }
         }
 
-        // ゴールエリア描画
         const gr = this.map.goalRect;
         ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
         ctx.fillRect(gr.x + 2, gr.y + 2, gr.w - 4, gr.h - 4);
@@ -2066,7 +2187,6 @@
         ctx.textBaseline = 'middle';
         ctx.fillText('GOAL', gr.x + gr.w / 2, gr.y + gr.h / 2);
 
-        // 最短距離線＆5%刻み地点の見える化（AIはこの情報を知らない）
         if (this.showShortestPath && this.map.shortestPathPoints.length > 1) {
           ctx.save();
           ctx.beginPath();
@@ -2080,7 +2200,6 @@
           ctx.stroke();
           ctx.setLineDash([]);
 
-          // 5%〜95%ノードの描画
           for (const mk of this.map.milestoneMarkers) {
             const passedNow = this.currentMaxProgress * 100 >= mk.pct;
             const sw = this.ai.milestoneSweeps[mk.index];
@@ -2108,7 +2227,6 @@
           ctx.restore();
         }
 
-        // 壁セグメント描画（白・赤・青）
         for (const w of this.map.walls) {
           ctx.save();
           ctx.beginPath();
@@ -2132,7 +2250,6 @@
           ctx.restore();
         }
 
-        // エージェントの軌跡と本体描画（矢印は表示しない）
         const ag = this.agent;
         if (ag && ag.alive) {
           if (this.trailPoints.length > 1) {
@@ -2160,7 +2277,6 @@
           ctx.restore();
         }
 
-        // パーティクル描画
         for (const p of this.particles) {
           ctx.save();
           ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
@@ -2217,7 +2333,8 @@
         const exploreBarFill = document.getElementById('exploreBarFill');
         if (exploreBarFill) exploreBarFill.style.width = `${expPct.toFixed(1)}%`;
 
-        this.safeSetText('badRouteCountBadge', `${this.ai.badChainMemory.size} パターン`);
+        const redAwarePct = Math.round(this.ai.redWallAwareness * 100);
+        this.safeSetText('badRouteCountBadge', `${this.ai.badChainMemory.size} パターン · 赤壁認識 ${redAwarePct}%`);
         this.safeSetText('goalCountBadge', `ゴール到達: ${this.goals}回`);
 
         const phaseBadge = document.getElementById('phaseBadge');
@@ -2309,7 +2426,6 @@
         const maxVal = Math.max(2, ...data);
         const range = Math.max(1, maxVal - minVal);
 
-        // 0ライン
         const zeroY = height - ((0 - minVal) / range) * (height - 14) - 7;
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
         ctx.lineWidth = 1;
@@ -2318,7 +2434,6 @@
         ctx.lineTo(width, zeroY);
         ctx.stroke();
 
-        // スコア折れ線
         ctx.strokeStyle = '#818cf8';
         ctx.lineWidth = 2;
         ctx.beginPath();
