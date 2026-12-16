@@ -1,0 +1,2551 @@
+html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>成長型人工知能シミュレーター - 空間角度・360°×10周探索AI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #090d16;
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #3b82f6 0%, #8b5cf6 50%, #ec4899 100%);
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2.5px solid #6366f1;
+      margin-top: -5px;
+      box-shadow: 0 0 10px rgba(99, 102, 241, 0.8);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white">
+
+  <!-- トップヘッダー -->
+  <header class="w-full border-b border-slate-800/90 bg-slate-950/90 backdrop-blur-md px-3 sm:px-4 py-2.5 sticky top-0 z-20">
+    <div class="max-w-7xl w-full mx-auto flex flex-wrap items-center justify-between gap-2 min-w-0">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 shrink-0 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-emerald-400 flex items-center justify-center shadow-lg shadow-indigo-500/25">
+          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0112 15a9.065 9.065 0 00-6.23-.693L5 14.5m14.8.8l1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0112 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white flex flex-wrap items-center gap-1.5">
+            <span class="truncate">自律成長型バウンドAI</span>
+            <span id="phaseBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 whitespace-nowrap">
+              初期ランダム探索中
+            </span>
+            <span id="saveStatusBadge" class="text-[10px] font-mono-num px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap">
+              💾 自動保存待機
+            </span>
+          </h1>
+          <p class="text-[11px] text-slate-400 hidden sm:block truncate">16分割空間×16方位学習・過去バウンド連鎖・5%刻み360°×10周スイープ探索</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="btnTogglePath" class="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-xs font-semibold transition flex items-center gap-1 whitespace-nowrap">
+          <span>📏 最短距離線: ON</span>
+        </button>
+        <button id="btnExportData" class="px-2.5 py-1.5 rounded-xl bg-emerald-950/70 hover:bg-emerald-900/80 text-emerald-200 border border-emerald-700/60 text-xs font-medium transition flex items-center gap-1 whitespace-nowrap" title="学習データをJSONファイルとして保存">
+          <span>💾 保存出力</span>
+        </button>
+        <button id="btnImportData" class="px-2.5 py-1.5 rounded-xl bg-sky-950/70 hover:bg-sky-900/80 text-sky-200 border border-sky-700/60 text-xs font-medium transition flex items-center gap-1 whitespace-nowrap" title="保存したJSONファイルを読み込み">
+          <span>📂 読込</span>
+        </button>
+        <input id="importFileInput" type="file" accept=".json,application/json" class="hidden" />
+        <button id="btnNewMap" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition flex items-center gap-1 whitespace-nowrap">
+          <span>🗺️ 新規マップ生成</span>
+        </button>
+        <button id="btnResetAI" class="px-2.5 py-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 border border-rose-800/60 text-xs font-medium transition flex items-center gap-1 whitespace-nowrap">
+          <span>🧠 AI記憶リセット</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start min-w-0">
+
+    <!-- 左側: ワールドビュー & コントロール -->
+    <div class="lg:col-span-8 flex flex-col gap-3 min-w-0 w-full">
+
+      <!-- キャンバス外・レイアウト固定ステータスバー -->
+      <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-2 shadow-lg grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2 items-center min-w-0">
+        <!-- 状態バッジ & 効果スロット -->
+        <div class="col-span-2 sm:col-span-1 xl:col-span-2 flex items-center gap-1.5 min-w-0">
+          <span id="statusIndicator" class="flex-1 min-w-0 py-1 px-2 rounded-lg text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-center truncate">
+            自律学習中
+          </span>
+          <div id="hudEffectSlot" class="flex-1 min-w-0 h-[26px] px-2 rounded-lg border border-slate-800/80 bg-slate-950/60 flex items-center justify-center text-[11px] font-mono-num text-slate-500 truncate">
+            通常速度 1.0x
+          </div>
+        </div>
+
+        <!-- 経過時間 -->
+        <div class="bg-slate-950/80 border border-slate-800 rounded-lg px-2.5 py-1 flex items-center justify-between gap-1 min-w-0">
+          <span class="text-[11px] text-slate-400 shrink-0">経過</span>
+          <span id="hudTimer" class="font-mono-num text-xs font-bold text-slate-200 truncate">0.0 / 30.0s</span>
+        </div>
+
+        <!-- 今回スコア（減らない到達率%） -->
+        <div class="bg-slate-950/90 border border-amber-500/30 rounded-lg px-2.5 py-1 flex items-center justify-between gap-1 min-w-0">
+          <span class="text-[11px] text-amber-300/90 font-medium shrink-0">今回</span>
+          <span id="hudCurrentScore" class="font-mono-num text-xs font-bold text-amber-300 truncate">0.0%</span>
+        </div>
+
+        <!-- ベストスコア（%）＆ GOAL/DEAD -->
+        <div class="col-span-2 sm:col-span-3 xl:col-span-1 bg-slate-950/90 border border-emerald-500/30 rounded-lg px-2.5 py-1 flex items-center justify-between gap-1.5 min-w-0">
+          <div class="flex items-center gap-1 min-w-0">
+            <span class="text-[11px] text-emerald-300/90 font-medium shrink-0">最高</span>
+            <span id="hudBestScore" class="font-mono-num text-xs font-bold text-emerald-400 truncate">0.0%</span>
+          </div>
+          <div class="flex items-center gap-1 text-[11px] font-mono-num shrink-0">
+            <span class="text-emerald-400 font-bold">G:<span id="hudGoals">0</span></span>
+            <span class="text-slate-600">/</span>
+            <span class="text-rose-400 font-bold">D:<span id="hudDeaths">0</span></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- シミュレーションキャンバス -->
+      <div class="relative bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl w-full">
+        <canvas id="simCanvas" class="w-full h-auto block max-w-full"></canvas>
+      </div>
+
+      <!-- 凡例バー（キャンバス外） -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300 min-w-0">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+          <span class="flex items-center gap-1.5"><span class="w-3 h-1.5 rounded-sm bg-slate-100 inline-block shrink-0"></span>白壁: 安全バウンド</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-1.5 rounded-sm bg-rose-500 inline-block shadow-[0_0_6px_#f43f5e] shrink-0"></span>赤壁: 即死 (-1点)</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-1.5 rounded-sm bg-blue-500 inline-block shadow-[0_0_6px_#3b82f6] shrink-0"></span>青壁: 3秒間 速度1.5倍</span>
+          <span class="flex items-center gap-1.5"><span class="w-3.5 h-0.5 border-t-2 border-dashed border-amber-400 inline-block shrink-0"></span>最短距離線 (AI未知)</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400/30 border border-amber-400 inline-block shrink-0"></span>5%地点 (緑=通過 / 金=確定)</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-400/30 border border-emerald-400 inline-block shrink-0"></span>GOAL (+1)</span>
+        </div>
+        <div id="mapStatsLabel" class="text-slate-400 font-mono-num text-[11px] shrink-0">通路: --マス / 赤壁: --個</div>
+      </div>
+
+      <!-- コンパクト速度コントロール（1x 〜 100x スライダー） -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl px-3.5 py-2.5 shadow-lg min-w-0">
+        <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+          <span class="text-xs font-semibold text-white shrink-0">⏩ 速度</span>
+          <input id="speedSlider" type="range" min="1" max="100" value="1" class="flex-1 min-w-[100px] block" />
+          <div class="flex items-center gap-1 shrink-0">
+            <button data-speed="1" class="speed-preset px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-mono-num text-slate-300 border border-slate-700">1x</button>
+            <button data-speed="10" class="speed-preset px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-mono-num text-slate-300 border border-slate-700">10x</button>
+            <button data-speed="50" class="speed-preset px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-mono-num text-slate-300 border border-slate-700">50x</button>
+            <button data-speed="100" class="speed-preset px-2 py-0.5 rounded-md bg-indigo-600/30 hover:bg-indigo-600/50 text-[11px] font-mono-num text-indigo-300 border border-indigo-500/40">100x</button>
+            <span id="speedValueLabel" class="font-mono-num text-xs font-bold text-indigo-400 ml-1 w-10 text-right">1x</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右側: AI成長ダッシュボード -->
+    <div class="lg:col-span-4 flex flex-col gap-3 min-w-0 w-full">
+
+      <!-- 累計評価スコア＆信憑性カード -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 shadow-lg min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <h2 class="text-sm font-bold text-white truncate">📊 AI評価スコア & 学習信憑性</h2>
+          <span id="episodeCount" class="font-mono-num text-xs px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 shrink-0">試行 #1</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+          <div class="bg-slate-950/90 border border-slate-800/90 rounded-xl p-2.5 min-w-0">
+            <div class="text-[11px] text-slate-400 mb-0.5 truncate">累計評価点 (Goal+1 / Dead-1)</div>
+            <div id="totalScoreDisplay" class="font-mono-num text-xl sm:text-2xl font-bold text-slate-100 truncate">0</div>
+          </div>
+          <div class="bg-slate-950/90 border border-slate-800/90 rounded-xl p-2.5 min-w-0">
+            <div class="text-[11px] text-slate-400 mb-0.5 truncate">学習の信憑性 (Credibility)</div>
+            <div id="credibilityDisplay" class="font-mono-num text-xl sm:text-2xl font-bold text-indigo-400 truncate">0.0%</div>
+          </div>
+        </div>
+
+        <!-- 信憑性＆ランダム率バー -->
+        <div class="space-y-2 text-xs">
+          <div>
+            <div class="flex justify-between text-slate-400 mb-1">
+              <span>記憶の信憑性（ルート再現度）</span>
+              <span id="credBarText" class="font-mono-num text-indigo-300">0.0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+              <div id="credBarFill" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between text-slate-400 mb-1">
+              <span>ランダム探索率（100% → 収束）</span>
+              <span id="exploreBarText" class="font-mono-num text-amber-300">100.0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+              <div id="exploreBarFill" class="h-full bg-gradient-to-r from-amber-500 to-rose-500 transition-all duration-300" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- スコア推移ミニグラフ -->
+        <div class="mt-3 pt-2.5 border-t border-slate-800/80">
+          <div class="flex justify-between items-center text-[11px] text-slate-400 mb-1.5">
+            <span>累計評価点の推移</span>
+            <span id="goalCountBadge" class="font-mono-num text-emerald-400">ゴール到達: 0回</span>
+          </div>
+          <canvas id="scoreChart" class="w-full h-20 bg-slate-950/90 rounded-xl border border-slate-800/80 block"></canvas>
+        </div>
+      </div>
+
+      <!-- 5%刻み 360度×10周スイープ探索＆最速タイムモニター -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 shadow-lg min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-1.5 mb-2">
+          <h2 class="text-sm font-bold text-white truncate">🧭 5%刻み 360°×10周探索</h2>
+          <span id="angleShiftBadge" class="font-mono-num text-[11px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 shrink-0">
+            位相シフト: +0.0°
+          </span>
+        </div>
+
+        <div id="activeSweepInfo" class="bg-slate-950/90 border border-indigo-500/30 rounded-xl p-2 mb-2 text-xs min-w-0">
+          <div class="flex flex-wrap justify-between items-center gap-1">
+            <span class="text-slate-400">重点探索区間:</span>
+            <span id="sweepTargetLabel" class="font-mono-num font-bold text-indigo-300 truncate">5%地点 (1/10周 · 0.0°)</span>
+          </div>
+        </div>
+
+        <!-- 20区間（5%〜100%）のコンパクトグリッド -->
+        <div id="milestoneGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-44 overflow-y-auto pr-0.5 text-[11px] font-mono-num">
+          <!-- JSで動的生成 -->
+        </div>
+      </div>
+
+      <!-- 学習ログ -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 shadow-lg min-w-0">
+        <div class="flex items-center justify-between mb-1.5">
+          <h2 class="text-xs font-bold text-slate-300">📝 AI学習ログ</h2>
+          <span class="text-[10px] text-slate-500">最新5件</span>
+        </div>
+        <div id="learningLog" class="space-y-1 text-[11px] text-slate-400 max-h-24 overflow-y-auto break-words">
+          <div class="text-slate-500">シミュレーション開始：最初は目的も壁の色も知りません。</div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 定数定義
+    // =========================================================================
+    const TILE = 34;
+    const COLS = 30;
+    const ROWS = 20;
+    const SUB_DIV = 4; // 1タイルを4x4=16分割
+    const ANGLE_BINS = 16; // 360度を16方位に分割
+    const MAX_EPISODE_TIME = 30.0; // 30秒で強制死亡
+    const RESPAWN_DELAY = 3.0; // 死亡後3秒リスポーン待機
+    const BOOST_DURATION = 3.0; // 青壁ブースト3秒
+    const BOOST_MULTIPLIER = 1.5; // 速度1.5倍
+    const SWEEP_LAPS = 10; // 各5%区間で360度を10周探索
+    const SWEEP_STEP_DEG = 15.0; // 1周あたりの基本刻み角
+    const GAME_SHIFT_DEG = 0.3; // 毎ゲーム0.3度ずつ角度をシフト
+
+    // =========================================================================
+    // ダンジョンマップ生成クラス（部屋 + 長くクネクネした分岐通路 + 高密度安全赤壁/少量青壁 + 最短距離線）
+    // =========================================================================
+    class DungeonMap {
+      constructor() {
+        this.grid = [];
+        this.walls = [];
+        this.spawnPos = { x: 2.5 * TILE, y: 10.0 * TILE };
+        this.goalCell = { x: COLS - 3, y: 9 };
+        this.goalRect = { x: (COLS - 3) * TILE, y: 9 * TILE, w: TILE, h: TILE };
+        this.shortestPathPoints = [];
+        this.milestoneMarkers = [];
+        this.distToGoal = [];
+        this.totalShortestSteps = 1;
+        this.mainPathLength = 0;
+        this.redWallCount = 0;
+        this.blueWallCount = 0;
+        this.generate();
+      }
+
+      generate() {
+        let bestGrid = null;
+        let bestMainPath = [];
+        let attempts = 0;
+
+        // 十分に長くクネクネした蛇行メイン通路が生成されるまで複数試行から最良を採用
+        while (attempts < 60) {
+          attempts++;
+          const tempGrid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+
+          // 1. 左側にスタート部屋（x: 1..4, y: 7..12）を作成
+          const roomX1 = 1, roomX2 = 4;
+          const roomY1 = 7, roomY2 = 12;
+          for (let y = roomY1; y <= roomY2; y++) {
+            for (let x = roomX1; x <= roomX2; x++) {
+              tempGrid[y][x] = 1;
+            }
+          }
+
+          // 2. 部屋から右へ出る長くクネクネ蛇行するメイン通路を生成
+          const exitY = 9;
+          let cx = roomX2 + 1;
+          let cy = exitY;
+          tempGrid[cy][cx] = 1;
+          const mainPath = [{ x: cx, y: cy }];
+
+          const waypoints = [
+            { x: 9 + Math.floor(Math.random() * 3), y: 2 + Math.floor(Math.random() * 2) },
+            { x: 13 + Math.floor(Math.random() * 3), y: ROWS - 3 - Math.floor(Math.random() * 2) },
+            { x: 18 + Math.floor(Math.random() * 3), y: 2 + Math.floor(Math.random() * 2) },
+            { x: 23 + Math.floor(Math.random() * 2), y: ROWS - 3 - Math.floor(Math.random() * 2) },
+            { x: COLS - 2, y: 4 + Math.floor(Math.random() * (ROWS - 8)) }
+          ];
+          let wpIdx = 0;
+          let dir = { dx: 1, dy: 0 };
+          let straightLen = 1;
+
+          for (let step = 0; step < 140; step++) {
+            const wp = waypoints[Math.min(wpIdx, waypoints.length - 1)];
+            if (Math.hypot(cx - wp.x, cy - wp.y) <= 2.5 && wpIdx < waypoints.length - 1) {
+              wpIdx++;
+            }
+            const targetWp = waypoints[Math.min(wpIdx, waypoints.length - 1)];
+
+            const allDirs = [
+              { dx: 1, dy: 0 },
+              { dx: -1, dy: 0 },
+              { dx: 0, dy: 1 },
+              { dx: 0, dy: -1 }
+            ];
+
+            const validDirs = allDirs.filter((d) => {
+              if (d.dx === -dir.dx && d.dy === -dir.dy) return false;
+              const nx = cx + d.dx;
+              const ny = cy + d.dy;
+              if (nx <= roomX2 + 1 || nx >= COLS - 1 || ny <= 1 || ny >= ROWS - 1) return false;
+              if (tempGrid[ny][nx] === 1) return false;
+
+              let adjFloor = 0;
+              if (tempGrid[ny - 1]?.[nx] === 1) adjFloor++;
+              if (tempGrid[ny + 1]?.[nx] === 1) adjFloor++;
+              if (tempGrid[ny]?.[nx - 1] === 1) adjFloor++;
+              if (tempGrid[ny]?.[nx + 1] === 1) adjFloor++;
+              if (adjFloor !== 1) return false;
+
+              let diagFloor = 0;
+              if (tempGrid[ny - 1]?.[nx - 1] === 1 && !(nx - 1 === cx && ny - 1 === cy)) diagFloor++;
+              if (tempGrid[ny - 1]?.[nx + 1] === 1 && !(nx + 1 === cx && ny - 1 === cy)) diagFloor++;
+              if (tempGrid[ny + 1]?.[nx - 1] === 1 && !(nx - 1 === cx && ny + 1 === cy)) diagFloor++;
+              if (tempGrid[ny + 1]?.[nx + 1] === 1 && !(nx + 1 === cx && ny + 1 === cy)) diagFloor++;
+              return diagFloor <= 1;
+            });
+
+            if (validDirs.length === 0) break;
+
+            const weighted = validDirs.map((d) => {
+              const nx = cx + d.dx;
+              const ny = cy + d.dy;
+              const isSame = d.dx === dir.dx && d.dy === dir.dy;
+              const prevDist = Math.hypot(cx - targetWp.x, cy - targetWp.y);
+              const nextDist = Math.hypot(nx - targetWp.x, ny - targetWp.y);
+
+              let weight = nextDist < prevDist ? 2.6 : 0.85;
+              if (isSame && straightLen >= 4) weight *= 0.35;
+              if (!isSame && straightLen >= 2) weight *= 1.65;
+              return { d, weight: Math.max(0.05, weight) };
+            });
+
+            const totalW = weighted.reduce((acc, item) => acc + item.weight, 0);
+            let r = Math.random() * totalW;
+            let chosen = weighted[0].d;
+            for (const item of weighted) {
+              r -= item.weight;
+              if (r <= 0) {
+                chosen = item.d;
+                break;
+              }
+            }
+
+            if (chosen.dx === dir.dx && chosen.dy === dir.dy) {
+              straightLen++;
+            } else {
+              straightLen = 1;
+            }
+            dir = chosen;
+            cx += dir.dx;
+            cy += dir.dy;
+            tempGrid[cy][cx] = 1;
+            mainPath.push({ x: cx, y: cy });
+
+            if (wpIdx >= waypoints.length - 1 && cx >= COLS - 3 && mainPath.length >= 62) {
+              break;
+            }
+          }
+
+          if (mainPath.length > bestMainPath.length) {
+            bestMainPath = mainPath;
+            bestGrid = tempGrid;
+          }
+          if (bestMainPath.length >= 60) break;
+        }
+
+        this.grid = bestGrid;
+        this.spawnPos = { x: 2.5 * TILE, y: 9.5 * TILE };
+        this.mainPathLength = bestMainPath.length;
+
+        // ゴール設定（メイン通路の終端）
+        const lastCell = bestMainPath[bestMainPath.length - 1];
+        this.goalCell = { x: lastCell.x, y: lastCell.y };
+        this.goalRect = {
+          x: lastCell.x * TILE,
+          y: lastCell.y * TILE,
+          w: TILE,
+          h: TILE
+        };
+
+        // 3. メイン通路の途中から分岐するクネクネ行き止まり通路を6本追加
+        const branchCount = 6;
+        for (let b = 0; b < branchCount; b++) {
+          if (bestMainPath.length < 10) break;
+          const startIdx = Math.floor(4 + ((b + 0.5) / branchCount) * (bestMainPath.length - 8));
+          let bx = bestMainPath[startIdx].x;
+          let by = bestMainPath[startIdx].y;
+          const branchLen = 5 + Math.floor(Math.random() * 7);
+          let bDir = null;
+
+          for (let s = 0; s < branchLen; s++) {
+            const dirs = [
+              { dx: 1, dy: 0 }, { dx: -1, dy: 0 },
+              { dx: 0, dy: 1 }, { dx: 0, dy: -1 }
+            ].sort(() => Math.random() - 0.5);
+
+            if (bDir && Math.random() < 0.45) {
+              dirs.unshift(bDir);
+            }
+
+            let moved = false;
+            for (const d of dirs) {
+              const nx = bx + d.dx;
+              const ny = by + d.dy;
+              if (nx <= 5 || nx >= COLS - 1 || ny <= 1 || ny >= ROWS - 1) continue;
+              if (this.grid[ny][nx] === 1) continue;
+
+              let adj = 0;
+              if (this.grid[ny - 1]?.[nx] === 1) adj++;
+              if (this.grid[ny + 1]?.[nx] === 1) adj++;
+              if (this.grid[ny]?.[nx - 1] === 1) adj++;
+              if (this.grid[ny]?.[nx + 1] === 1) adj++;
+              if (adj === 1) {
+                bx = nx;
+                by = ny;
+                this.grid[by][bx] = 1;
+                bDir = d;
+                moved = true;
+                break;
+              }
+            }
+            if (!moved) break;
+          }
+        }
+
+        // 4. 壁セグメント生成（白ベース＋安全ルール適用高密度赤壁＋少量青壁）
+        this.buildWallsAndSpecials();
+
+        // 5. スタートからゴールまでの最短経路（BFS）＆ 5%刻み地点の算出
+        this.computeShortestPath();
+      }
+
+      isFloor(x, y) {
+        if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return false;
+        return this.grid[y][x] === 1;
+      }
+
+      buildWallsAndSpecials() {
+        const rawWalls = [];
+
+        for (let y = 0; y < ROWS; y++) {
+          for (let x = 0; x < COLS; x++) {
+            if (!this.isFloor(x, y)) continue;
+
+            const isRoom = x <= 4;
+            const isGoal = x === this.goalCell.x && y === this.goalCell.y;
+
+            const sides = [
+              { dir: 'top', nx: x, ny: y - 1, x1: x * TILE, y1: y * TILE, x2: (x + 1) * TILE, y2: y * TILE, normX: 0, normY: 1 },
+              { dir: 'bottom', nx: x, ny: y + 1, x1: x * TILE, y1: (y + 1) * TILE, x2: (x + 1) * TILE, y2: (y + 1) * TILE, normX: 0, normY: -1 },
+              { dir: 'left', nx: x - 1, ny: y, x1: x * TILE, y1: y * TILE, x2: x * TILE, y2: (y + 1) * TILE, normX: 1, normY: 0 },
+              { dir: 'right', nx: x + 1, ny: y, x1: (x + 1) * TILE, y1: y * TILE, x2: (x + 1) * TILE, y2: (y + 1) * TILE, normX: -1, normY: 0 }
+            ];
+
+            for (const s of sides) {
+              if (!this.isFloor(s.nx, s.ny)) {
+                rawWalls.push({
+                  ...s,
+                  cx: x,
+                  cy: y,
+                  isRoom,
+                  isGoal,
+                  type: 'white'
+                });
+              }
+            }
+          }
+        }
+
+        // 赤壁の安全配置候補：曲がり角の正面壁を禁止（通路進行方向に平行な側壁のみ許可）
+        const redCandidates = rawWalls.filter((w) => {
+          if (w.isRoom || w.isGoal) return false;
+          const { cx, cy, dir } = w;
+          if (cx <= 5) return false;
+
+          const leftOpen = this.isFloor(cx - 1, cy);
+          const rightOpen = this.isFloor(cx + 1, cy);
+          const upOpen = this.isFloor(cx, cy - 1);
+          const downOpen = this.isFloor(cx, cy + 1);
+
+          if (dir === 'top' || dir === 'bottom') {
+            return (leftOpen || rightOpen) && !(upOpen || downOpen);
+          } else {
+            return (upOpen || downOpen) && !(leftOpen || rightOpen);
+          }
+        });
+
+        for (let i = redCandidates.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [redCandidates[i], redCandidates[j]] = [redCandidates[j], redCandidates[i]];
+        }
+
+        // 赤壁の連続配置禁止＆同一マスの両側封鎖禁止
+        const validRedList = [];
+        const usedCells = new Set();
+
+        const sharesEndpoint = (a, b) => {
+          const ptsA = [{ x: a.x1, y: a.y1 }, { x: a.x2, y: a.y2 }];
+          const ptsB = [{ x: b.x1, y: b.y1 }, { x: b.x2, y: b.y2 }];
+          for (const pa of ptsA) {
+            for (const pb of ptsB) {
+              if (Math.abs(pa.x - pb.x) < 1 && Math.abs(pa.y - pb.y) < 1) {
+                return true;
+              }
+            }
+          }
+          return false;
+        };
+
+        for (const cand of redCandidates) {
+          const cellKey = `${cand.cx},${cand.cy}`;
+          if (usedCells.has(cellKey)) continue;
+
+          const isContinuousOrAdjacent = validRedList.some((existing) => {
+            if (sharesEndpoint(existing, cand)) return true;
+            if (existing.dir === cand.dir && Math.hypot(existing.cx - cand.cx, existing.cy - cand.cy) <= 1.05) {
+              return true;
+            }
+            return false;
+          });
+          if (isContinuousOrAdjacent) continue;
+
+          validRedList.push(cand);
+          usedCells.add(cellKey);
+        }
+
+        // 最大安全配置可能数から約10個減らした数を配置
+        const targetRedCount = Math.max(8, validRedList.length - 10);
+        let placedRed = 0;
+        for (let i = 0; i < Math.min(targetRedCount, validRedList.length); i++) {
+          validRedList[i].type = 'red';
+          placedRed++;
+        }
+        this.redWallCount = placedRed;
+
+        // 青い壁（速度1.5倍・3秒）は少なめ（3箇所）
+        const blueCandidates = rawWalls.filter((w) => w.type === 'white' && !w.isGoal && w.cx >= 4);
+        for (let i = blueCandidates.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [blueCandidates[i], blueCandidates[j]] = [blueCandidates[j], blueCandidates[i]];
+        }
+        const blueCount = Math.min(3, blueCandidates.length);
+        for (let i = 0; i < blueCount; i++) {
+          blueCandidates[i].type = 'blue';
+        }
+        this.blueWallCount = blueCount;
+
+        this.walls = rawWalls;
+      }
+
+      computeShortestPath() {
+        const startCell = {
+          x: Math.floor(this.spawnPos.x / TILE),
+          y: Math.floor(this.spawnPos.y / TILE)
+        };
+
+        this.distToGoal = Array.from({ length: ROWS }, () => Array(COLS).fill(Infinity));
+        const parentMap = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+        const queue = [{ x: this.goalCell.x, y: this.goalCell.y }];
+        this.distToGoal[this.goalCell.y][this.goalCell.x] = 0;
+
+        while (queue.length > 0) {
+          const curr = queue.shift();
+          const d = this.distToGoal[curr.y][curr.x];
+          const dirs = [
+            { dx: 1, dy: 0 }, { dx: -1, dy: 0 },
+            { dx: 0, dy: 1 }, { dx: 0, dy: -1 }
+          ];
+          for (const dir of dirs) {
+            const nx = curr.x + dir.dx;
+            const ny = curr.y + dir.dy;
+            if (this.isFloor(nx, ny) && this.distToGoal[ny][nx] === Infinity) {
+              this.distToGoal[ny][nx] = d + 1;
+              parentMap[ny][nx] = { x: curr.x, y: curr.y };
+              queue.push({ x: nx, y: ny });
+            }
+          }
+        }
+
+        const pathCells = [];
+        let trace = { x: startCell.x, y: startCell.y };
+        const visited = new Set();
+        while (trace && !visited.has(`${trace.x},${trace.y}`)) {
+          visited.add(`${trace.x},${trace.y}`);
+          pathCells.push(trace);
+          if (trace.x === this.goalCell.x && trace.y === this.goalCell.y) break;
+          trace = parentMap[trace.y]?.[trace.x];
+        }
+
+        this.shortestPathPoints = pathCells.map((c, idx) => {
+          if (idx === 0) return { x: this.spawnPos.x, y: this.spawnPos.y };
+          return { x: (c.x + 0.5) * TILE, y: (c.y + 0.5) * TILE };
+        });
+
+        const startDist = this.distToGoal[startCell.y]?.[startCell.x];
+        this.totalShortestSteps = Number.isFinite(startDist) && startDist > 0
+          ? startDist
+          : Math.max(1, pathCells.length - 1);
+
+        // 最短距離線上の 5%〜95%（19地点）の座標を計算して見える化用マーカーを生成
+        this.milestoneMarkers = [];
+        if (this.shortestPathPoints.length > 1) {
+          const segLengths = [];
+          let totalLen = 0;
+          for (let i = 0; i < this.shortestPathPoints.length - 1; i++) {
+            const p1 = this.shortestPathPoints[i];
+            const p2 = this.shortestPathPoints[i + 1];
+            const d = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+            segLengths.push(d);
+            totalLen += d;
+          }
+
+          if (totalLen > 0) {
+            for (let m = 1; m <= 19; m++) {
+              const pct = m * 5;
+              const targetDist = totalLen * (pct / 100);
+              let accum = 0;
+              let mx = this.shortestPathPoints[0].x;
+              let my = this.shortestPathPoints[0].y;
+
+              for (let i = 0; i < segLengths.length; i++) {
+                const segD = segLengths[i];
+                if (accum + segD >= targetDist || i === segLengths.length - 1) {
+                  const ratio = segD > 0 ? Math.max(0, Math.min(1, (targetDist - accum) / segD)) : 0;
+                  const p1 = this.shortestPathPoints[i];
+                  const p2 = this.shortestPathPoints[i + 1];
+                  mx = p1.x + (p2.x - p1.x) * ratio;
+                  my = p1.y + (p2.y - p1.y) * ratio;
+                  break;
+                }
+                accum += segD;
+              }
+
+              this.milestoneMarkers.push({
+                index: m - 1,
+                pct,
+                x: mx,
+                y: my
+              });
+            }
+          }
+        }
+      }
+
+      // マップデータのシリアライズ（永続化用）
+      serialize() {
+        return {
+          grid: this.grid,
+          walls: this.walls,
+          spawnPos: this.spawnPos,
+          goalCell: this.goalCell,
+          goalRect: this.goalRect,
+          mainPathLength: this.mainPathLength,
+          redWallCount: this.redWallCount,
+          blueWallCount: this.blueWallCount
+        };
+      }
+
+      // 保存されたマップデータの復元
+      restore(data) {
+        if (!data || !Array.isArray(data.grid) || data.grid.length !== ROWS || !Array.isArray(data.walls)) {
+          return false;
+        }
+        this.grid = data.grid;
+        this.walls = data.walls;
+        this.spawnPos = data.spawnPos || { x: 2.5 * TILE, y: 9.5 * TILE };
+        this.goalCell = data.goalCell || { x: COLS - 3, y: 9 };
+        this.goalRect = data.goalRect || {
+          x: this.goalCell.x * TILE,
+          y: this.goalCell.y * TILE,
+          w: TILE,
+          h: TILE
+        };
+        this.mainPathLength = Number(data.mainPathLength) || 0;
+        this.redWallCount = Number(data.redWallCount) || 0;
+        this.blueWallCount = Number(data.blueWallCount) || 0;
+        this.computeShortestPath();
+        return true;
+      }
+    }
+
+    // =========================================================================
+    // 成長型AIクラス（16分割空間×16方位 + 過去バウンド連鎖 + 5%刻み360°×10周スイープ探索）
+    // =========================================================================
+    class BounceAgentAI {
+      constructor() {
+        this.rayCount = 12;
+        this.reset();
+      }
+
+      reset() {
+        this.subCols = COLS * SUB_DIV;
+        this.subRows = ROWS * SUB_DIV;
+        this.spatialMemory = new Map();
+
+        this.weights = Array.from({ length: this.rayCount }, () => (Math.random() - 0.5) * 0.4);
+        this.bestWeights = [...this.weights];
+        this.bestProgressPct = 0;
+        this.bestLaunchAngle = null;
+        this.eliteLaunchAngle = null;
+        this.bestGoalTime = Infinity;
+        this.goalAchievedCount = 0;
+        this.credibilityScore = 0;
+        this.explorationRate = 1.0; // 初回は100%ランダム探索から開始
+        this.learnedEpisodes = 0;
+        this.globalBestTrajectory = null;
+        this.speedRecordUpdates = 0;
+
+        this.milestoneBestTimes = Array(20).fill(Infinity);
+        this.milestoneSweeps = Array.from({ length: 20 }, (_, i) => ({
+          index: i,
+          pctLabel: `${(i + 1) * 5}%`,
+          lap: 1,
+          degInLap: 0.0,
+          completed: false,
+          bestScore: -Infinity,
+          bestTime: Infinity,
+          bestLaunchAngle: null,
+          bestSteps: [],
+          bestBounces: []
+        }));
+      }
+
+      normalizeAngle(a) {
+        let res = a % (Math.PI * 2);
+        if (res < 0) res += Math.PI * 2;
+        return res;
+      }
+
+      angleToBin(angle) {
+        const norm = this.normalizeAngle(angle);
+        return Math.floor((norm / (Math.PI * 2)) * ANGLE_BINS) % ANGLE_BINS;
+      }
+
+      binToAngle(bin) {
+        return ((bin + 0.5) / ANGLE_BINS) * Math.PI * 2;
+      }
+
+      blendAngles(a, b, t) {
+        let diff = b - a;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        return this.normalizeAngle(a + diff * t);
+      }
+
+      getSubCoord(x, y) {
+        const subSize = TILE / SUB_DIV;
+        const sx = Math.max(0, Math.min(this.subCols - 1, Math.floor(x / subSize)));
+        const sy = Math.max(0, Math.min(this.subRows - 1, Math.floor(y / subSize)));
+        return { sx, sy };
+      }
+
+      getSubCellData(sx, sy) {
+        const key = `${sx},${sy}`;
+        let cell = this.spatialMemory.get(key);
+        if (!cell) {
+          cell = {
+            bins: Array.from({ length: ANGLE_BINS }, () => ({
+              value: 0,
+              credibility: 0,
+              goalLock: 0,
+              deathRisk: 0,
+              stagnation: 0
+            }))
+          };
+          this.spatialMemory.set(key, cell);
+        }
+        return cell;
+      }
+
+      getLocalGuidance(x, y) {
+        const { sx, sy } = this.getSubCoord(x, y);
+        const aggregated = Array.from({ length: ANGLE_BINS }, () => ({
+          score: 0,
+          cred: 0,
+          goalLock: 0
+        }));
+
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = sx + dx;
+            const ny = sy + dy;
+            if (nx < 0 || nx >= this.subCols || ny < 0 || ny >= this.subRows) continue;
+            const cell = this.spatialMemory.get(`${nx},${ny}`);
+            if (!cell) continue;
+            const distW = dx === 0 && dy === 0 ? 1.0 : 0.45;
+            for (let b = 0; b < ANGLE_BINS; b++) {
+              const info = cell.bins[b];
+              const netVal = info.value + info.goalLock * 2.5 - info.deathRisk * 2.2 - info.stagnation * 1.4;
+              aggregated[b].score += netVal * distW;
+              aggregated[b].cred = Math.max(aggregated[b].cred, info.credibility * distW);
+              aggregated[b].goalLock = Math.max(aggregated[b].goalLock, info.goalLock * distW);
+            }
+          }
+        }
+
+        let bestBin = 0;
+        let bestScore = -Infinity;
+        for (let b = 0; b < ANGLE_BINS; b++) {
+          if (aggregated[b].score > bestScore) {
+            bestScore = aggregated[b].score;
+            bestBin = b;
+          }
+        }
+
+        return {
+          hasGuidance: bestScore > 0.05 || aggregated[bestBin].cred > 0.08,
+          bestAngle: this.binToAngle(bestBin),
+          bestScore,
+          bestCred: aggregated[bestBin].cred,
+          bestGoalLock: aggregated[bestBin].goalLock,
+          bins: aggregated
+        };
+      }
+
+      getCurrentSweepTarget() {
+        const target = this.milestoneSweeps.find((sw) => !sw.completed);
+        if (!target) return null;
+        const shiftOffset = this.learnedEpisodes * GAME_SHIFT_DEG;
+        const targetDeg = (target.degInLap + shiftOffset) % 360;
+        return {
+          index: target.index,
+          sw: target,
+          targetDeg,
+          targetAngle: (targetDeg * Math.PI) / 180
+        };
+      }
+
+      advanceSweepAngle(milestoneIdx) {
+        const sw = this.milestoneSweeps[milestoneIdx];
+        if (!sw || sw.completed) return;
+
+        sw.degInLap += SWEEP_STEP_DEG;
+        if (sw.degInLap >= 360) {
+          sw.degInLap -= 360;
+          sw.lap += 1;
+          sw.degInLap = (sw.degInLap + (sw.lap - 1) * GAME_SHIFT_DEG) % 360;
+          if (sw.lap > SWEEP_LAPS) {
+            sw.lap = SWEEP_LAPS;
+            sw.completed = true;
+          }
+        }
+      }
+
+      decideLaunchAngle(x, y, rays) {
+        const randomAngle = Math.random() * Math.PI * 2;
+        const localGuide = this.getLocalGuidance(x, y);
+        const startSweep = this.milestoneSweeps[0];
+        const perGameShiftRad = ((this.learnedEpisodes * GAME_SHIFT_DEG) * Math.PI) / 180;
+
+        if (this.learnedEpisodes === 0) {
+          return randomAngle;
+        }
+
+        if (this.goalAchievedCount > 0 && this.eliteLaunchAngle !== null) {
+          const shiftedElite = this.normalizeAngle(this.eliteLaunchAngle + Math.sin(perGameShiftRad) * 0.04);
+          return this.blendAngles(shiftedElite, randomAngle, 0.04);
+        }
+
+        if (this.bestProgressPct >= 0.12 && this.bestLaunchAngle !== null) {
+          const shiftedBest = this.normalizeAngle(
+            this.bestLaunchAngle + ((Math.random() - 0.5) * 2 * GAME_SHIFT_DEG * Math.PI) / 180
+          );
+          return this.blendAngles(shiftedBest, randomAngle, 0.08);
+        }
+
+        if (startSweep && startSweep.completed && startSweep.bestLaunchAngle !== null) {
+          return this.blendAngles(startSweep.bestLaunchAngle, randomAngle, 0.05);
+        }
+
+        if (startSweep && !startSweep.completed) {
+          const sweepTarget = this.getCurrentSweepTarget();
+          if (sweepTarget && sweepTarget.index === 0) {
+            return sweepTarget.targetAngle;
+          }
+        }
+
+        if (localGuide.hasGuidance) {
+          const shiftedLearned = this.normalizeAngle(localGuide.bestAngle + perGameShiftRad * 0.15);
+          return this.blendAngles(shiftedLearned, randomAngle, this.explorationRate);
+        }
+
+        return randomAngle;
+      }
+
+      decideBounceAngle(x, y, inAngle, normalAngle, wallType, rays, recentBounces, currentDwell, currentProgressPct) {
+        const vx = Math.cos(inAngle);
+        const vy = Math.sin(inAngle);
+        const nx = Math.cos(normalAngle);
+        const ny = Math.sin(normalAngle);
+        const dot = vx * nx + vy * ny;
+        const rx = vx - 2 * dot * nx;
+        const ry = vy - 2 * dot * ny;
+        const mirrorAngle = this.normalizeAngle(Math.atan2(ry, rx));
+
+        const localGuide = this.getLocalGuidance(x, y);
+        const sweepTarget = this.getCurrentSweepTarget();
+        const currentMilestoneIdx = Math.min(19, Math.max(0, Math.floor(currentProgressPct * 20)));
+        const currentSweep = this.milestoneSweeps[currentMilestoneIdx];
+        const isCurrentSweepExploring = sweepTarget && sweepTarget.index === currentMilestoneIdx;
+
+        const dwellFactor = Math.min(1.0, currentDwell / 2.8);
+        let isStuck = dwellFactor > 0.6;
+        if (Array.isArray(recentBounces) && recentBounces.length >= 3) {
+          const last3 = recentBounces.slice(-3);
+          const span = Math.hypot(last3[2].sx - last3[0].sx, last3[2].sy - last3[0].sy);
+          if (span <= 4) isStuck = true;
+        }
+
+        const frontierThreshold = Math.max(0.05, this.bestProgressPct - 0.06);
+        const isAtFrontier = currentProgressPct >= frontierThreshold && this.goalAchievedCount === 0;
+
+        let bestCandidateAngle = mirrorAngle;
+        let bestCandidateScore = -Infinity;
+        let bestCandidateCred = 0;
+        let bestCandidateGoalLock = 0;
+
+        const candidateCount = 13;
+        for (let i = 0; i < candidateCount; i++) {
+          const offset = ((i / (candidateCount - 1)) - 0.5) * (Math.PI * 0.86);
+          const candAngle = this.normalizeAngle(normalAngle + offset);
+          const bin = this.angleToBin(candAngle);
+          const binInfo = localGuide.bins[bin];
+
+          let angleDiffMirror = Math.abs(candAngle - mirrorAngle);
+          if (angleDiffMirror > Math.PI) angleDiffMirror = Math.PI * 2 - angleDiffMirror;
+          const mirrorBonus = (1 - angleDiffMirror / Math.PI) * 0.25;
+
+          let rayClearance = 0.2;
+          if (Array.isArray(rays) && rays.length > 0) {
+            let closestRay = rays[0];
+            let minDiff = Infinity;
+            for (const r of rays) {
+              let d = Math.abs(r.angle - candAngle);
+              if (d > Math.PI) d = Math.PI * 2 - d;
+              if (d < minDiff) {
+                minDiff = d;
+                closestRay = r;
+              }
+            }
+            rayClearance = closestRay.distNorm * 0.6;
+            if (closestRay.wallType === 'red' && closestRay.distNorm < 0.35) {
+              rayClearance -= (0.35 - closestRay.distNorm) * 2.5 * (1 - this.explorationRate * 0.6);
+            }
+          }
+
+          let backtrackPenalty = 0;
+          const reverseIn = this.normalizeAngle(inAngle + Math.PI);
+          let diffRev = Math.abs(candAngle - reverseIn);
+          if (diffRev > Math.PI) diffRev = Math.PI * 2 - diffRev;
+          if (diffRev < 0.35) {
+            backtrackPenalty = 0.45;
+          }
+
+          let sweepBonus = 0;
+          if (isCurrentSweepExploring && sweepTarget) {
+            let diffSweep = Math.abs(candAngle - sweepTarget.targetAngle);
+            if (diffSweep > Math.PI) diffSweep = Math.PI * 2 - diffSweep;
+            sweepBonus = Math.max(0, 1 - diffSweep / (Math.PI * 0.5)) * 1.4;
+          }
+
+          const totalCandScore =
+            binInfo.score +
+            mirrorBonus +
+            rayClearance +
+            sweepBonus -
+            backtrackPenalty +
+            (Math.random() - 0.5) * 0.08;
+
+          if (totalCandScore > bestCandidateScore) {
+            bestCandidateScore = totalCandScore;
+            bestCandidateAngle = candAngle;
+            bestCandidateCred = binInfo.cred;
+            bestCandidateGoalLock = binInfo.goalLock;
+          }
+        }
+
+        const randomBounceAngle = this.normalizeAngle(
+          normalAngle + (Math.random() - 0.5) * (Math.PI * 0.82)
+        );
+
+        const localMaturity = Math.min(1.0, bestCandidateCred * (1.0 - dwellFactor * 0.5));
+        let randomRatio;
+
+        if (this.learnedEpisodes === 0) {
+          randomRatio = 1.0;
+        } else if (this.goalAchievedCount > 0) {
+          randomRatio = Math.max(0.02, Math.min(0.10, this.explorationRate));
+        } else if (isAtFrontier) {
+          randomRatio = isCurrentSweepExploring
+            ? Math.max(0.42, this.explorationRate * 0.85)
+            : Math.max(0.35, this.explorationRate * 0.75);
+        } else if (this.bestProgressPct >= 0.12) {
+          randomRatio = Math.max(0.05, Math.min(0.22, this.explorationRate * (1.0 - localMaturity * 0.72)));
+        } else {
+          randomRatio = isCurrentSweepExploring
+            ? Math.max(0.30, this.explorationRate * 0.7)
+            : this.explorationRate * (1.0 - localMaturity * 0.5);
+        }
+
+        if (currentSweep && currentSweep.completed && !isAtFrontier) {
+          randomRatio = Math.min(randomRatio, 0.05);
+        }
+        if (bestCandidateGoalLock > 0.1) {
+          randomRatio *= Math.max(0.10, 1.0 - bestCandidateGoalLock * 0.9);
+        }
+        if (isStuck) {
+          randomRatio = Math.max(randomRatio, bestCandidateGoalLock > 0.5 ? 0.35 : 0.78);
+        }
+        randomRatio = Math.max(0.02, Math.min(1.0, randomRatio));
+
+        const shiftRad = ((this.learnedEpisodes * GAME_SHIFT_DEG) * Math.PI) / 180;
+        const shiftedLearned = this.normalizeAngle(bestCandidateAngle + Math.sin(shiftRad) * 0.03);
+
+        return this.blendAngles(shiftedLearned, randomBounceAngle, randomRatio);
+      }
+
+      reinforceSubCell(sx, sy, bin, rewardWeight, isDeath, deathWeight, isStagnant, dwellWeight, isGoalLock) {
+        const cell = this.getSubCellData(sx, sy);
+        const info = cell.bins[bin];
+
+        if (isGoalLock) {
+          info.goalLock = Math.min(1.0, info.goalLock + 0.45);
+          info.value = Math.min(3.5, info.value + 0.35);
+          info.credibility = Math.min(1.0, info.credibility + 0.35);
+          info.deathRisk = Math.max(0, info.deathRisk - 0.3);
+          return;
+        }
+
+        if (rewardWeight > 0) {
+          const lr = 0.065;
+          info.value = Math.min(3.0, info.value + rewardWeight * lr);
+          info.credibility = Math.min(1.0, info.credibility + rewardWeight * 0.055);
+          info.deathRisk = Math.max(0, info.deathRisk - rewardWeight * 0.03);
+        }
+
+        if (isDeath && info.goalLock < 0.25) {
+          info.deathRisk = Math.min(2.5, info.deathRisk + deathWeight * 0.28);
+          info.value = Math.max(-2.5, info.value - deathWeight * 0.18);
+          info.credibility = Math.max(0, info.credibility - deathWeight * 0.12);
+        }
+
+        if (isStagnant && info.goalLock < 0.25) {
+          info.stagnation = Math.min(2.0, info.stagnation + dwellWeight * 0.22);
+          info.value = Math.max(-2.0, info.value - dwellWeight * 0.12);
+        }
+      }
+
+      learnFromEpisode(data) {
+        const {
+          outcome,
+          maxProgressPct,
+          elapsedTime,
+          launchAngle,
+          stepHistory,
+          bounceHistory,
+          milestoneTimes
+        } = data;
+
+        const isGoal = outcome === 'goal';
+        const isDeadRed = outcome === 'dead_red';
+        const isTimeout = outcome === 'dead_timeout';
+        const pct = isGoal ? 1.0 : Math.max(0, Math.min(0.99, maxProgressPct || 0));
+
+        const reachedCount = Math.min(20, Math.floor(pct * 20));
+        const updatedMilestones = [];
+
+        for (let m = 0; m < reachedCount; m++) {
+          const sw = this.milestoneSweeps[m];
+          const recordedT = Array.isArray(milestoneTimes) && Number.isFinite(milestoneTimes[m])
+            ? milestoneTimes[m]
+            : elapsedTime;
+          const validTime = Math.max(0.05, recordedT);
+          const minRange = m * 0.05;
+          const maxRange = (m + 1) * 0.05;
+
+          const speedBonus = Math.max(0, (MAX_EPISODE_TIME - validTime) / MAX_EPISODE_TIME) * 0.45;
+          const runQuality = (isGoal ? 12.0 : pct * 10.0) + speedBonus;
+
+          if (validTime < this.milestoneBestTimes[m]) {
+            const prevBest = this.milestoneBestTimes[m];
+            this.milestoneBestTimes[m] = validTime;
+            this.speedRecordUpdates += 1;
+            updatedMilestones.push({
+              index: m,
+              pctLabel: sw.pctLabel,
+              time: validTime,
+              prevBest
+            });
+          }
+
+          if (runQuality > sw.bestScore) {
+            sw.bestScore = runQuality;
+            if (validTime < sw.bestTime) sw.bestTime = validTime;
+            sw.bestLaunchAngle = launchAngle;
+
+            if (Array.isArray(stepHistory)) {
+              sw.bestSteps = stepHistory
+                .filter((st) => {
+                  const p = st.progressPct ?? 0;
+                  return p >= minRange - 0.03 && p <= maxRange + 0.02;
+                })
+                .map((st) => ({ sx: st.sx, sy: st.sy, angle: st.angle }));
+            }
+            if (Array.isArray(bounceHistory)) {
+              sw.bestBounces = bounceHistory
+                .filter((b) => {
+                  const p = b.progressPct ?? 0;
+                  return p >= minRange - 0.03 && p <= maxRange + 0.02;
+                })
+                .map((b) => ({ sx: b.sx, sy: b.sy, outAngle: b.outAngle }));
+            }
+          } else if (validTime < sw.bestTime) {
+            sw.bestTime = validTime;
+          }
+
+          if (!sw.completed) {
+            this.advanceSweepAngle(m);
+          }
+        }
+
+        const frontierIdx = Math.min(19, reachedCount);
+        if (this.milestoneSweeps[frontierIdx] && !this.milestoneSweeps[frontierIdx].completed) {
+          this.advanceSweepAngle(frontierIdx);
+        }
+
+        if (Array.isArray(stepHistory) && stepHistory.length > 0) {
+          const speedFactor = Math.max(0.7, Math.min(1.3, 1.15 - (elapsedTime / MAX_EPISODE_TIME) * 0.35));
+          const rewardBase = (isGoal ? 1.5 : pct) * speedFactor;
+
+          const dwellCountMap = new Map();
+          for (const st of stepHistory) {
+            const k = `${st.sx},${st.sy}`;
+            dwellCountMap.set(k, (dwellCountMap.get(k) || 0) + 1);
+          }
+
+          for (let i = 0; i < stepHistory.length; i++) {
+            const st = stepHistory[i];
+            const bin = this.angleToBin(st.angle);
+            const dwellCount = dwellCountMap.get(`${st.sx},${st.sy}`) || 1;
+            const isStagnant = isTimeout && dwellCount >= 18;
+            const dwellWeight = Math.min(1.5, dwellCount / 25);
+
+            const ratioInRun = i / stepHistory.length;
+            const isNearDeath = isDeadRed && ratioInRun > 0.82;
+            const rw = isNearDeath ? 0 : rewardBase * (0.4 + 0.6 * ratioInRun);
+
+            this.reinforceSubCell(st.sx, st.sy, bin, rw, false, 0, isStagnant, dwellWeight, isGoal);
+          }
+        }
+
+        if (Array.isArray(bounceHistory) && bounceHistory.length > 0) {
+          const totalB = bounceHistory.length;
+          for (let i = 0; i < totalB; i++) {
+            const b = bounceHistory[i];
+            const bin = this.angleToBin(b.outAngle);
+            const distFromEnd = totalB - 1 - i;
+
+            if (isDeadRed && distFromEnd <= 2) {
+              const chainDecay = distFromEnd === 0 ? 1.0 : distFromEnd === 1 ? 0.55 : 0.25;
+              this.reinforceSubCell(b.sx, b.sy, bin, 0, true, chainDecay, false, 0, false);
+            } else if (isGoal) {
+              this.reinforceSubCell(b.sx, b.sy, bin, 1.4, false, 0, false, 0, true);
+            } else if (pct > 0.05) {
+              const lookAheadIdx = Math.min(totalB - 1, i + 3);
+              const futurePct = bounceHistory[lookAheadIdx].progressPct ?? pct;
+              const chainReward = Math.max(pct * 0.6, futurePct);
+              this.reinforceSubCell(b.sx, b.sy, bin, chainReward, false, 0, isTimeout && distFromEnd <= 2, 0.8, false);
+            }
+          }
+        }
+
+        if (updatedMilestones.length > 0 && Array.isArray(stepHistory) && (isGoal || pct >= this.bestProgressPct * 0.7)) {
+          for (const um of updatedMilestones) {
+            const minR = um.index * 0.05;
+            const maxR = (um.index + 1) * 0.05;
+            for (const st of stepHistory) {
+              const p = st.progressPct ?? 0;
+              if (p >= minR - 0.02 && p <= maxR + 0.02) {
+                const bin = this.angleToBin(st.angle);
+                this.reinforceSubCell(st.sx, st.sy, bin, Math.max(0.35, pct), false, 0, false, 0, isGoal);
+              }
+            }
+          }
+        }
+
+        this.learnedEpisodes += 1;
+        const speedEfficiency = Math.max(0.75, Math.min(1.25, 1.15 - (elapsedTime / MAX_EPISODE_TIME) * 0.35));
+
+        if (isGoal || pct > this.bestProgressPct) {
+          this.globalBestTrajectory = {
+            pct: isGoal ? 1.0 : pct,
+            launchAngle,
+            steps: Array.isArray(stepHistory) ? stepHistory.map((s) => ({ ...s })) : [],
+            bounces: Array.isArray(bounceHistory) ? bounceHistory.map((b) => ({ ...b })) : []
+          };
+        }
+
+        if (this.globalBestTrajectory && this.globalBestTrajectory.steps.length > 0) {
+          const gPct = this.globalBestTrajectory.pct;
+          for (const st of this.globalBestTrajectory.steps) {
+            const bin = this.angleToBin(st.angle);
+            this.reinforceSubCell(st.sx, st.sy, bin, gPct * 0.35, false, 0, false, 0, isGoal);
+          }
+          for (const b of this.globalBestTrajectory.bounces) {
+            const bin = this.angleToBin(b.outAngle);
+            this.reinforceSubCell(b.sx, b.sy, bin, gPct * 0.35, false, 0, false, 0, isGoal);
+          }
+        }
+
+        if (isGoal) {
+          this.goalAchievedCount += 1;
+          this.bestProgressPct = 1.0;
+          this.bestWeights = [...this.weights];
+          this.bestLaunchAngle = launchAngle;
+          if (this.eliteLaunchAngle === null || elapsedTime <= this.bestGoalTime * 1.15) {
+            this.eliteLaunchAngle = launchAngle;
+            if (elapsedTime < this.bestGoalTime) {
+              this.bestGoalTime = elapsedTime;
+            }
+          }
+          this.credibilityScore = Math.min(1.0, Math.max(0.88, this.credibilityScore * 0.4 + 0.6));
+          this.explorationRate = Math.max(0.03, Math.min(0.12, this.explorationRate * 0.45));
+        } else if (pct >= this.bestProgressPct) {
+          this.bestProgressPct = pct;
+          this.bestWeights = [...this.weights];
+          if (this.eliteLaunchAngle === null) {
+            this.bestLaunchAngle = launchAngle;
+          }
+          this.credibilityScore = Math.min(1.0, this.credibilityScore * 0.55 + pct * 0.45 * speedEfficiency + 0.06);
+          this.explorationRate = Math.max(0.08, this.explorationRate * 0.88);
+        } else {
+          this.credibilityScore = Math.max(
+            this.bestProgressPct * 0.65,
+            this.credibilityScore * 0.96 + pct * 0.04
+          );
+          this.explorationRate = Math.max(0.10, this.explorationRate * 0.95);
+        }
+
+        return {
+          updatedMilestones,
+          completedSweepsCount: this.milestoneSweeps.filter((s) => s.completed).length
+        };
+      }
+
+      // AI学習記憶のシリアライズ（Map・Infinity・小数精度を整理して保存）
+      serialize() {
+        const round4 = (n) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 10000) / 10000 : null);
+        const serializedMemory = [];
+        for (const [key, cell] of this.spatialMemory.entries()) {
+          serializedMemory.push([
+            key,
+            {
+              bins: cell.bins.map((b) => ({
+                value: round4(b.value) ?? 0,
+                credibility: round4(b.credibility) ?? 0,
+                goalLock: round4(b.goalLock) ?? 0,
+                deathRisk: round4(b.deathRisk) ?? 0,
+                stagnation: round4(b.stagnation) ?? 0
+              }))
+            }
+          ]);
+        }
+
+        return {
+          spatialMemory: serializedMemory,
+          weights: this.weights,
+          bestWeights: this.bestWeights,
+          bestProgressPct: this.bestProgressPct,
+          bestLaunchAngle: this.bestLaunchAngle,
+          eliteLaunchAngle: this.eliteLaunchAngle,
+          bestGoalTime: Number.isFinite(this.bestGoalTime) ? this.bestGoalTime : null,
+          goalAchievedCount: this.goalAchievedCount,
+          credibilityScore: this.credibilityScore,
+          explorationRate: this.explorationRate,
+          learnedEpisodes: this.learnedEpisodes,
+          globalBestTrajectory: this.globalBestTrajectory,
+          speedRecordUpdates: this.speedRecordUpdates,
+          milestoneBestTimes: this.milestoneBestTimes.map((t) => (Number.isFinite(t) ? t : null)),
+          milestoneSweeps: this.milestoneSweeps.map((sw) => ({
+            ...sw,
+            bestScore: Number.isFinite(sw.bestScore) ? sw.bestScore : null,
+            bestTime: Number.isFinite(sw.bestTime) ? sw.bestTime : null
+          }))
+        };
+      }
+
+      // 保存されたAI学習記憶の復元
+      restore(data) {
+        if (!data || typeof data !== 'object') return false;
+        this.reset();
+
+        if (Array.isArray(data.spatialMemory)) {
+          this.spatialMemory = new Map();
+          for (const entry of data.spatialMemory) {
+            if (Array.isArray(entry) && entry.length === 2 && entry[1]?.bins) {
+              this.spatialMemory.set(entry[0], {
+                bins: entry[1].bins.map((b) => ({
+                  value: Number(b.value) || 0,
+                  credibility: Number(b.credibility) || 0,
+                  goalLock: Number(b.goalLock) || 0,
+                  deathRisk: Number(b.deathRisk) || 0,
+                  stagnation: Number(b.stagnation) || 0
+                }))
+              });
+            }
+          }
+        }
+
+        if (Array.isArray(data.weights) && data.weights.length === this.rayCount) {
+          this.weights = data.weights.map((v) => Number(v) || 0);
+        }
+        if (Array.isArray(data.bestWeights) && data.bestWeights.length === this.rayCount) {
+          this.bestWeights = data.bestWeights.map((v) => Number(v) || 0);
+        }
+
+        this.bestProgressPct = Number(data.bestProgressPct) || 0;
+        this.bestLaunchAngle = typeof data.bestLaunchAngle === 'number' ? data.bestLaunchAngle : null;
+        this.eliteLaunchAngle = typeof data.eliteLaunchAngle === 'number' ? data.eliteLaunchAngle : null;
+        this.bestGoalTime =
+          typeof data.bestGoalTime === 'number' && Number.isFinite(data.bestGoalTime)
+            ? data.bestGoalTime
+            : Infinity;
+        this.goalAchievedCount = Number(data.goalAchievedCount) || 0;
+        this.credibilityScore = Number(data.credibilityScore) || 0;
+        this.explorationRate =
+          typeof data.explorationRate === 'number' && Number.isFinite(data.explorationRate)
+            ? data.explorationRate
+            : 1.0;
+        this.learnedEpisodes = Number(data.learnedEpisodes) || 0;
+        this.globalBestTrajectory = data.globalBestTrajectory || null;
+        this.speedRecordUpdates = Number(data.speedRecordUpdates) || 0;
+
+        if (Array.isArray(data.milestoneBestTimes) && data.milestoneBestTimes.length === 20) {
+          this.milestoneBestTimes = data.milestoneBestTimes.map((t) =>
+            typeof t === 'number' && Number.isFinite(t) ? t : Infinity
+          );
+        }
+
+        if (Array.isArray(data.milestoneSweeps) && data.milestoneSweeps.length === 20) {
+          this.milestoneSweeps = data.milestoneSweeps.map((sw, i) => ({
+            index: i,
+            pctLabel: sw.pctLabel || `${(i + 1) * 5}%`,
+            lap: Number(sw.lap) || 1,
+            degInLap: Number(sw.degInLap) || 0,
+            completed: Boolean(sw.completed),
+            bestScore:
+              typeof sw.bestScore === 'number' && Number.isFinite(sw.bestScore)
+                ? sw.bestScore
+                : -Infinity,
+            bestTime:
+              typeof sw.bestTime === 'number' && Number.isFinite(sw.bestTime)
+                ? sw.bestTime
+                : Infinity,
+            bestLaunchAngle: typeof sw.bestLaunchAngle === 'number' ? sw.bestLaunchAngle : null,
+            bestSteps: Array.isArray(sw.bestSteps) ? sw.bestSteps : [],
+            bestBounces: Array.isArray(sw.bestBounces) ? sw.bestBounces : []
+          }));
+        }
+
+        return true;
+      }
+    }
+
+    // =========================================================================
+    // メインシミュレーションエンジン
+    // =========================================================================
+    const STORAGE_KEY = 'growth_bounce_ai_github_save_v1';
+
+    class SimulationEngine {
+      constructor() {
+        this.canvas = document.getElementById('simCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.chartCanvas = document.getElementById('scoreChart');
+        this.chartCtx = this.chartCanvas.getContext('2d');
+
+        this.canvas.width = COLS * TILE;
+        this.canvas.height = ROWS * TILE;
+
+        this.map = new DungeonMap();
+        this.ai = new BounceAgentAI();
+
+        this.speedMultiplier = 1;
+        this.showShortestPath = true;
+        this.episode = 1;
+        this.totalScore = 0;
+        this.goals = 0;
+        this.deaths = 0;
+        this.scoreHistory = [0];
+
+        this.respawnTimer = 0;
+        this.lastDeathReason = '';
+        this.episodeMaxProgress = 0;
+        this.lastValidGridDist = this.map.totalShortestSteps;
+        this.lastRecordedSubKey = '';
+        this.currentSubDwell = 0;
+        this.pendingResetConfirm = null;
+        this.pendingMapConfirm = null;
+
+        this.agent = null;
+        this.lastFrameTime = performance.now();
+
+        // 保存データがあれば自動復元
+        const restored = this.loadFromStorage();
+
+        this.bindUI();
+        this.setupResizeObserver();
+        this.renderMilestoneGrid();
+        this.spawnAgent();
+        this.updateHUD();
+        this.drawChart();
+
+        if (restored) {
+          this.addLog(
+            `💾 前回の保存データを復元しました（試行 #${this.episode} / 最高 ${(this.ai.bestProgressPct * 100).toFixed(1)}%）`
+          );
+        } else {
+          this.saveToStorage();
+        }
+      }
+
+      // localStorage へ全状態を保存
+      saveToStorage() {
+        try {
+          const payload = {
+            version: 1,
+            savedAt: Date.now(),
+            episode: this.episode,
+            totalScore: this.totalScore,
+            goals: this.goals,
+            deaths: this.deaths,
+            scoreHistory: this.scoreHistory.slice(-80),
+            speedMultiplier: this.speedMultiplier,
+            showShortestPath: this.showShortestPath,
+            map: this.map.serialize(),
+            ai: this.ai.serialize()
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+          const now = new Date();
+          const hh = String(now.getHours()).padStart(2, '0');
+          const mm = String(now.getMinutes()).padStart(2, '0');
+          const ss = String(now.getSeconds()).padStart(2, '0');
+          this.safeSetText('saveStatusBadge', `💾 自動保存済 (${hh}:${mm}:${ss})`);
+        } catch (err) {
+          console.warn('localStorage save failed:', err);
+          this.safeSetText('saveStatusBadge', '⚠️ 保存容量注意');
+        }
+      }
+
+      // localStorage から状態を復元
+      loadFromStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return false;
+          const payload = JSON.parse(raw);
+          return this.applySavedPayload(payload);
+        } catch (err) {
+          console.warn('localStorage load failed:', err);
+          return false;
+        }
+      }
+
+      // 保存オブジェクトの検証・適用
+      applySavedPayload(payload) {
+        if (!payload || typeof payload !== 'object') return false;
+        const mapOk = this.map.restore(payload.map);
+        const aiOk = this.ai.restore(payload.ai);
+        if (!mapOk || !aiOk) return false;
+
+        this.episode = Math.max(1, Number(payload.episode) || 1);
+        this.totalScore = Number(payload.totalScore) || 0;
+        this.goals = Math.max(0, Number(payload.goals) || 0);
+        this.deaths = Math.max(0, Number(payload.deaths) || 0);
+        this.scoreHistory =
+          Array.isArray(payload.scoreHistory) && payload.scoreHistory.length > 0
+            ? payload.scoreHistory.map((v) => Number(v) || 0)
+            : [this.totalScore];
+        this.speedMultiplier = Math.max(1, Math.min(100, Number(payload.speedMultiplier) || 1));
+        this.showShortestPath = payload.showShortestPath !== false;
+
+        const slider = document.getElementById('speedSlider');
+        const speedLabel = document.getElementById('speedValueLabel');
+        if (slider) slider.value = this.speedMultiplier;
+        if (speedLabel) speedLabel.textContent = `${this.speedMultiplier}x`;
+
+        const btnTogglePath = document.getElementById('btnTogglePath');
+        if (btnTogglePath) {
+          btnTogglePath.innerHTML = `<span>📏 最短距離線: ${this.showShortestPath ? 'ON' : 'OFF'}</span>`;
+        }
+
+        this.safeSetText('saveStatusBadge', '💾 復元完了');
+        return true;
+      }
+
+      // JSONファイルとしてダウンロード出力
+      exportToFile() {
+        try {
+          this.saveToStorage();
+          const payload = {
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            episode: this.episode,
+            totalScore: this.totalScore,
+            goals: this.goals,
+            deaths: this.deaths,
+            scoreHistory: this.scoreHistory,
+            speedMultiplier: this.speedMultiplier,
+            showShortestPath: this.showShortestPath,
+            map: this.map.serialize(),
+            ai: this.ai.serialize()
+          };
+          const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `growth_ai_ep${this.episode}_${Date.now()}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          this.addLog(`💾 学習データをJSONファイル出力しました（試行 #${this.episode}）`);
+        } catch (err) {
+          console.error('Export failed:', err);
+          this.addLog('⚠️ エクスポートに失敗しました。');
+        }
+      }
+
+      // JSONファイルから読み込み
+      importFromFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const payload = JSON.parse(e.target.result);
+            if (this.applySavedPayload(payload)) {
+              this.respawnTimer = 0;
+              this.renderMilestoneGrid();
+              this.spawnAgent();
+              this.updateHUD();
+              this.drawChart();
+              this.saveToStorage();
+              this.addLog(`📂 JSONファイルからデータを復元しました（試行 #${this.episode}）`);
+            } else {
+              this.addLog('⚠️ 無効なデータ形式のため読み込めませんでした。');
+            }
+          } catch (err) {
+            console.error('Import parse error:', err);
+            this.addLog('⚠️ JSONファイルの解析に失敗しました。');
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      setupResizeObserver() {
+        if (typeof ResizeObserver !== 'undefined' && this.chartCanvas) {
+          this.resizeObserver = new ResizeObserver(() => {
+            this.drawChart();
+          });
+          this.resizeObserver.observe(this.chartCanvas);
+        }
+        window.addEventListener('resize', () => {
+          this.drawChart();
+        });
+      }
+
+      safeSetText(id, text) {
+        const el = document.getElementById(id);
+        if (el && el.textContent !== text) {
+          el.textContent = text;
+        }
+      }
+
+      safeSetClass(id, className) {
+        const el = document.getElementById(id);
+        if (el && el.className !== className) {
+          el.className = className;
+        }
+      }
+
+      safeSetWidth(id, widthPct) {
+        const el = document.getElementById(id);
+        if (el) {
+          el.style.width = widthPct;
+        }
+      }
+
+      addLog(message) {
+        const logContainer = document.getElementById('learningLog');
+        if (!logContainer) return;
+        const entry = document.createElement('div');
+        entry.className = 'text-slate-300 border-b border-slate-800/60 pb-1 last:border-b-0';
+        entry.textContent = `[#${this.episode}] ${message}`;
+        logContainer.prepend(entry);
+        while (logContainer.children.length > 5) {
+          logContainer.removeChild(logContainer.lastChild);
+        }
+      }
+
+      bindUI() {
+        const slider = document.getElementById('speedSlider');
+        const speedLabel = document.getElementById('speedValueLabel');
+        if (slider) {
+          slider.addEventListener('input', (e) => {
+            this.speedMultiplier = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 1));
+            if (speedLabel) speedLabel.textContent = `${this.speedMultiplier}x`;
+            this.saveToStorage();
+          });
+        }
+
+        document.querySelectorAll('.speed-preset').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const val = parseInt(btn.dataset.speed, 10) || 1;
+            this.speedMultiplier = val;
+            if (slider) slider.value = val;
+            if (speedLabel) speedLabel.textContent = `${val}x`;
+            this.saveToStorage();
+          });
+        });
+
+        const btnTogglePath = document.getElementById('btnTogglePath');
+        if (btnTogglePath) {
+          btnTogglePath.addEventListener('click', (e) => {
+            this.showShortestPath = !this.showShortestPath;
+            e.currentTarget.innerHTML = `<span>📏 最短距離線: ${this.showShortestPath ? 'ON' : 'OFF'}</span>`;
+            this.saveToStorage();
+          });
+        }
+
+        const btnExportData = document.getElementById('btnExportData');
+        if (btnExportData) {
+          btnExportData.addEventListener('click', () => {
+            this.exportToFile();
+          });
+        }
+
+        const btnImportData = document.getElementById('btnImportData');
+        const importFileInput = document.getElementById('importFileInput');
+        if (btnImportData && importFileInput) {
+          btnImportData.addEventListener('click', () => {
+            importFileInput.value = '';
+            importFileInput.click();
+          });
+          importFileInput.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (file) this.importFromFile(file);
+          });
+        }
+
+        const btnNewMap = document.getElementById('btnNewMap');
+        if (btnNewMap) {
+          btnNewMap.addEventListener('click', () => {
+            if (!this.pendingMapConfirm) {
+              btnNewMap.innerHTML = '<span>⚠️ もう一度押して新規生成</span>';
+              this.pendingMapConfirm = setTimeout(() => {
+                btnNewMap.innerHTML = '<span>🗺️ 新規マップ生成</span>';
+                this.pendingMapConfirm = null;
+              }, 3000);
+              return;
+            }
+            clearTimeout(this.pendingMapConfirm);
+            this.pendingMapConfirm = null;
+            btnNewMap.innerHTML = '<span>🗺️ 新規マップ生成</span>';
+
+            this.map.generate();
+            this.ai.reset();
+            this.episode = 1;
+            this.totalScore = 0;
+            this.goals = 0;
+            this.deaths = 0;
+            this.scoreHistory = [0];
+            this.respawnTimer = 0;
+            this.renderMilestoneGrid();
+            this.spawnAgent();
+            this.updateHUD();
+            this.drawChart();
+            this.saveToStorage();
+            this.addLog(`🗺️ 新規マップ生成（メイン通路 ${this.map.mainPathLength}マス / 赤壁 ${this.map.redWallCount}個）`);
+          });
+        }
+
+        const btnResetAI = document.getElementById('btnResetAI');
+        if (btnResetAI) {
+          btnResetAI.addEventListener('click', () => {
+            if (!this.pendingResetConfirm) {
+              btnResetAI.innerHTML = '<span>⚠️ もう一度押して記憶消去</span>';
+              this.pendingResetConfirm = setTimeout(() => {
+                btnResetAI.innerHTML = '<span>🧠 AI記憶リセット</span>';
+                this.pendingResetConfirm = null;
+              }, 3000);
+              return;
+            }
+            clearTimeout(this.pendingResetConfirm);
+            this.pendingResetConfirm = null;
+            btnResetAI.innerHTML = '<span>🧠 AI記憶リセット</span>';
+
+            this.ai.reset();
+            this.episode = 1;
+            this.totalScore = 0;
+            this.goals = 0;
+            this.deaths = 0;
+            this.scoreHistory = [0];
+            this.respawnTimer = 0;
+            this.renderMilestoneGrid();
+            this.spawnAgent();
+            this.updateHUD();
+            this.drawChart();
+            this.saveToStorage();
+            this.addLog('🧠 AIの学習記憶をリセットしました（100%ランダム探索から再開）。');
+          });
+        }
+
+        // タブを閉じる・リロードする直前にも自動保存
+        window.addEventListener('beforeunload', () => {
+          this.saveToStorage();
+        });
+      }
+
+      spawnAgent() {
+        const sx = this.map.spawnPos.x;
+        const sy = this.map.spawnPos.y;
+        const rays = this.castRays(sx, sy);
+        const launchAngle = this.ai.decideLaunchAngle(sx, sy, rays);
+
+        this.episodeMaxProgress = 0;
+        this.lastValidGridDist = this.map.totalShortestSteps;
+        this.lastRecordedSubKey = '';
+        this.currentSubDwell = 0;
+
+        this.agent = {
+          x: sx,
+          y: sy,
+          size: 13,
+          halfSize: 6.5,
+          baseSpeed: 155,
+          angle: launchAngle,
+          launchAngle,
+          alive: true,
+          elapsedTime: 0,
+          boostTimer: 0,
+          trail: [{ x: sx, y: sy }],
+          stepHistory: [],
+          bounceHistory: [],
+          milestoneTimes: Array(20).fill(Infinity),
+          rays
+        };
+
+        this.safeSetText('mapStatsLabel', `通路: ${this.map.mainPathLength}マス / 赤壁: ${this.map.redWallCount}個`);
+      }
+
+      castRays(x, y) {
+        const maxDist = TILE * 4.5;
+        const rays = [];
+        for (let i = 0; i < this.ai.rayCount; i++) {
+          const angle = (i / this.ai.rayCount) * Math.PI * 2;
+          const dx = Math.cos(angle);
+          const dy = Math.sin(angle);
+          let hitDist = maxDist;
+          let hitType = 'none';
+
+          const stepSize = 5;
+          for (let d = stepSize; d <= maxDist; d += stepSize) {
+            const px = x + dx * d;
+            const py = y + dy * d;
+            const gx = Math.floor(px / TILE);
+            const gy = Math.floor(py / TILE);
+
+            if (!this.map.isFloor(gx, gy)) {
+              hitDist = d;
+              // 最も近い壁種別を取得
+              let minWDist = Infinity;
+              for (const w of this.map.walls) {
+                const mx = (w.x1 + w.x2) * 0.5;
+                const my = (w.y1 + w.y2) * 0.5;
+                const wd = Math.hypot(px - mx, py - my);
+                if (wd < minWDist) {
+                  minWDist = wd;
+                  hitType = w.type;
+                }
+              }
+              break;
+            }
+          }
+
+          rays.push({
+            angle,
+            dist: hitDist,
+            distNorm: hitDist / maxDist,
+            wallType: hitType
+          });
+        }
+        return rays;
+      }
+
+      computeProgress(x, y) {
+        const gx = Math.floor(x / TILE);
+        const gy = Math.floor(y / TILE);
+        const cellDist = this.map.distToGoal[gy]?.[gx];
+
+        if (!Number.isFinite(cellDist)) {
+          return this.episodeMaxProgress;
+        }
+
+        // 壁を隔てた隣接通路への誤ジャンプ防止（前回のBFS距離から急激な飛び越えを抑制）
+        if (Math.abs(cellDist - this.lastValidGridDist) <= 2) {
+          this.lastValidGridDist = cellDist;
+        } else {
+          return this.episodeMaxProgress;
+        }
+
+        const totalSteps = Math.max(1, this.map.totalShortestSteps);
+        const rawRatio = 1 - this.lastValidGridDist / totalSteps;
+        const clamped = Math.max(0, Math.min(0.995, rawRatio));
+
+        // 減少しない単調増加スコアとして保持
+        if (clamped > this.episodeMaxProgress) {
+          this.episodeMaxProgress = clamped;
+        }
+        return this.episodeMaxProgress;
+      }
+
+      stepPhysics(dt) {
+        const ag = this.agent;
+        if (!ag || !ag.alive) return;
+
+        ag.elapsedTime += dt;
+
+        // 30秒経過で強制死亡
+        if (ag.elapsedTime >= MAX_EPISODE_TIME) {
+          this.handleDeath('制限時間30秒超過で強制死亡', 'dead_timeout');
+          return;
+        }
+
+        // 青壁ブースト減衰（重複なし）
+        if (ag.boostTimer > 0) {
+          ag.boostTimer = Math.max(0, ag.boostTimer - dt);
+        }
+
+        const speedMult = ag.boostTimer > 0 ? BOOST_MULTIPLIER : 1.0;
+        const speed = ag.baseSpeed * speedMult;
+
+        // 移動距離に応じてサブステップ分割（高速時の角すり抜け防止）
+        const moveDist = speed * dt;
+        const subSteps = Math.max(1, Math.ceil(moveDist / 3.5));
+        const subDt = dt / subSteps;
+
+        for (let s = 0; s < subSteps; s++) {
+          const prevX = ag.x;
+          const prevY = ag.y;
+
+          const nx = ag.x + Math.cos(ag.angle) * speed * subDt;
+          const ny = ag.y + Math.sin(ag.angle) * speed * subDt;
+
+          // 壁セグメントとの衝突判定
+          let collidedWall = null;
+          let minPenetration = -Infinity;
+          let pushX = 0;
+          let pushY = 0;
+
+          for (const w of this.map.walls) {
+            // 線分 (x1,y1)-(x2,y2) と点 (nx,ny) の最短距離
+            const vx = w.x2 - w.x1;
+            const vy = w.y2 - w.y1;
+            const wx = nx - w.x1;
+            const wy = ny - w.y1;
+            const lenSq = vx * vx + vy * vy;
+            const t = lenSq > 0 ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / lenSq)) : 0;
+            const closestX = w.x1 + t * vx;
+            const closestY = w.y1 + t * vy;
+
+            const dx = nx - closestX;
+            const dy = ny - closestY;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist < ag.halfSize) {
+              const pen = ag.halfSize - dist;
+              if (pen > minPenetration) {
+                minPenetration = pen;
+                collidedWall = w;
+                if (dist > 0.0001) {
+                  pushX = (dx / dist) * (pen + 0.5);
+                  pushY = (dy / dist) * (pen + 0.5);
+                } else {
+                  pushX = w.normX * (ag.halfSize + 0.5);
+                  pushY = w.normY * (ag.halfSize + 0.5);
+                }
+              }
+            }
+          }
+
+          if (collidedWall) {
+            ag.x = nx + pushX;
+            ag.y = ny + pushY;
+
+            // 床外脱出ガード
+            const checkGx = Math.floor(ag.x / TILE);
+            const checkGy = Math.floor(ag.y / TILE);
+            if (!this.map.isFloor(checkGx, checkGy)) {
+              ag.x = prevX;
+              ag.y = prevY;
+            }
+
+            // 赤壁衝突：即死 (-1点)
+            if (collidedWall.type === 'red') {
+              this.handleDeath('赤い危険壁に接触', 'dead_red');
+              return;
+            }
+
+            // 青壁衝突：3秒間 1.5倍速（重複なし）
+            if (collidedWall.type === 'blue' && ag.boostTimer <= 0) {
+              ag.boostTimer = BOOST_DURATION;
+            }
+
+            // バウンド角度決定（AI学習＋探索）
+            const normalAngle = Math.atan2(collidedWall.normY, collidedWall.normX);
+            ag.rays = this.castRays(ag.x, ag.y);
+            const progressNow = this.computeProgress(ag.x, ag.y);
+            const newAngle = this.ai.decideBounceAngle(
+              ag.x,
+              ag.y,
+              ag.angle,
+              normalAngle,
+              collidedWall.type,
+              ag.rays,
+              ag.bounceHistory,
+              this.currentSubDwell,
+              progressNow
+            );
+
+            const { sx, sy } = this.ai.getSubCoord(ag.x, ag.y);
+            ag.bounceHistory.push({
+              sx,
+              sy,
+              inAngle: ag.angle,
+              outAngle: newAngle,
+              wallType: collidedWall.type,
+              progressPct: progressNow,
+              time: ag.elapsedTime
+            });
+            if (ag.bounceHistory.length > 80) {
+              ag.bounceHistory.shift();
+            }
+
+            ag.angle = newAngle;
+            break;
+          } else {
+            // 移動先が床タイル内であることを保証
+            const gx = Math.floor(nx / TILE);
+            const gy = Math.floor(ny / TILE);
+            if (this.map.isFloor(gx, gy)) {
+              ag.x = nx;
+              ag.y = ny;
+            } else {
+              // コーナー極小隙間での床外抜け防止
+              ag.angle = this.ai.normalizeAngle(ag.angle + Math.PI * 0.75);
+              break;
+            }
+          }
+        }
+
+        // 進捗率（%）と5%刻みタイム記録を更新
+        const progressPct = this.computeProgress(ag.x, ag.y);
+        const reachedMilestones = Math.min(20, Math.floor(progressPct * 20));
+        for (let m = 0; m < reachedMilestones; m++) {
+          if (!Number.isFinite(ag.milestoneTimes[m])) {
+            ag.milestoneTimes[m] = ag.elapsedTime;
+          }
+        }
+
+        // 16分割サブブロック軌跡の記録
+        const { sx, sy } = this.ai.getSubCoord(ag.x, ag.y);
+        const subKey = `${sx},${sy}`;
+        if (subKey === this.lastRecordedSubKey) {
+          this.currentSubDwell += dt;
+        } else {
+          this.lastRecordedSubKey = subKey;
+          this.currentSubDwell = 0;
+        }
+
+        ag.stepHistory.push({
+          sx,
+          sy,
+          angle: ag.angle,
+          progressPct
+        });
+        if (ag.stepHistory.length > 500) {
+          ag.stepHistory.shift();
+        }
+
+        // 描画用トレイル記録
+        const lastTrail = ag.trail[ag.trail.length - 1];
+        if (!lastTrail || Math.hypot(ag.x - lastTrail.x, ag.y - lastTrail.y) >= 6) {
+          ag.trail.push({ x: ag.x, y: ag.y });
+          if (ag.trail.length > 90) {
+            ag.trail.shift();
+          }
+        }
+
+        // ゴール判定
+        const gr = this.map.goalRect;
+        if (
+          ag.x + ag.halfSize > gr.x + 3 &&
+          ag.x - ag.halfSize < gr.x + gr.w - 3 &&
+          ag.y + ag.halfSize > gr.y + 3 &&
+          ag.y - ag.halfSize < gr.y + gr.h - 3
+        ) {
+          this.handleGoal();
+        }
+      }
+
+      handleGoal() {
+        const ag = this.agent;
+        if (!ag || !ag.alive) return;
+        ag.alive = false;
+        this.episodeMaxProgress = 1.0;
+        for (let m = 0; m < 20; m++) {
+          if (!Number.isFinite(ag.milestoneTimes[m])) {
+            ag.milestoneTimes[m] = ag.elapsedTime;
+          }
+        }
+
+        this.goals += 1;
+        this.totalScore += 1;
+        this.scoreHistory.push(this.totalScore);
+        if (this.scoreHistory.length > 80) this.scoreHistory.shift();
+
+        const learnRes = this.ai.learnFromEpisode({
+          outcome: 'goal',
+          maxProgressPct: 1.0,
+          elapsedTime: ag.elapsedTime,
+          launchAngle: ag.launchAngle,
+          stepHistory: ag.stepHistory,
+          bounceHistory: ag.bounceHistory,
+          milestoneTimes: ag.milestoneTimes
+        });
+
+        this.addLog(`🎉 ゴール到達 (+1点) タイム ${ag.elapsedTime.toFixed(2)}s！ルート記憶ロック強化`);
+        this.renderMilestoneGrid();
+        this.drawChart();
+
+        // ゴール後は即座に次の試行へ移行
+        this.episode += 1;
+        this.spawnAgent();
+        this.updateHUD();
+        this.saveToStorage();
+      }
+
+      handleDeath(reasonText, outcomeType) {
+        const ag = this.agent;
+        if (!ag || !ag.alive) return;
+        ag.alive = false;
+
+        this.deaths += 1;
+        this.totalScore -= 1;
+        this.scoreHistory.push(this.totalScore);
+        if (this.scoreHistory.length > 80) this.scoreHistory.shift();
+
+        this.lastDeathReason = reasonText;
+        this.respawnTimer = RESPAWN_DELAY;
+
+        const learnRes = this.ai.learnFromEpisode({
+          outcome: outcomeType,
+          maxProgressPct: this.episodeMaxProgress,
+          elapsedTime: ag.elapsedTime,
+          launchAngle: ag.launchAngle,
+          stepHistory: ag.stepHistory,
+          bounceHistory: ag.bounceHistory,
+          milestoneTimes: ag.milestoneTimes
+        });
+
+        const pctStr = (this.episodeMaxProgress * 100).toFixed(1);
+        if (learnRes.updatedMilestones.length > 0) {
+          const latest = learnRes.updatedMilestones[learnRes.updatedMilestones.length - 1];
+          this.addLog(`💀 ${reasonText} [到達 ${pctStr}%] ⚡${latest.pctLabel}最速更新 (${latest.time.toFixed(2)}s)`);
+        } else {
+          this.addLog(`💀 ${reasonText} [到達 ${pctStr}%] 信憑性 ${(this.ai.credibilityScore * 100).toFixed(1)}%`);
+        }
+
+        this.renderMilestoneGrid();
+        this.drawChart();
+        this.updateHUD();
+        this.saveToStorage();
+      }
+
+      update(realDt) {
+        const clampedDt = Math.min(0.05, realDt);
+        let simTotalDt = clampedDt * this.speedMultiplier;
+
+        // 死亡後の3秒間もシミュレーション速度倍率に応じて倍速カウントダウン
+        if (this.respawnTimer > 0) {
+          if (simTotalDt >= this.respawnTimer) {
+            simTotalDt -= this.respawnTimer;
+            this.respawnTimer = 0;
+            this.episode += 1;
+            this.spawnAgent();
+          } else {
+            this.respawnTimer = Math.max(0, this.respawnTimer - simTotalDt);
+            this.updateHUD();
+            return;
+          }
+        }
+
+        const maxStep = 0.016;
+        const steps = Math.max(1, Math.ceil(simTotalDt / maxStep));
+        const stepDt = simTotalDt / steps;
+
+        for (let i = 0; i < steps; i++) {
+          if (!this.agent || !this.agent.alive) break;
+          this.stepPhysics(stepDt);
+        }
+
+        this.updateHUD();
+      }
+
+      updateHUD() {
+        const ag = this.agent;
+        const elapsed = ag ? ag.elapsedTime : 0;
+
+        // 状態＆効果スロット（固定レイアウト）
+        if (this.respawnTimer > 0) {
+          this.safeSetText('statusIndicator', 'リスポーン待機');
+          this.safeSetClass(
+            'statusIndicator',
+            'flex-1 min-w-0 py-1 px-2 rounded-lg text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 text-center truncate'
+          );
+          this.safeSetText('hudEffectSlot', `復活まで ${this.respawnTimer.toFixed(1)}s`);
+          this.safeSetClass(
+            'hudEffectSlot',
+            'flex-1 min-w-0 h-[26px] px-2 rounded-lg border border-rose-500/40 bg-rose-950/60 flex items-center justify-center text-[11px] font-mono-num text-rose-300 truncate'
+          );
+        } else if (ag && ag.boostTimer > 0) {
+          this.safeSetText('statusIndicator', '速度1.5倍ブースト');
+          this.safeSetClass(
+            'statusIndicator',
+            'flex-1 min-w-0 py-1 px-2 rounded-lg text-xs font-bold bg-blue-500/25 text-blue-300 border border-blue-500/40 text-center truncate'
+          );
+          this.safeSetText('hudEffectSlot', `⚡ 残り ${ag.boostTimer.toFixed(1)}s`);
+          this.safeSetClass(
+            'hudEffectSlot',
+            'flex-1 min-w-0 h-[26px] px-2 rounded-lg border border-blue-500/40 bg-blue-950/70 flex items-center justify-center text-[11px] font-mono-num text-blue-300 truncate'
+          );
+        } else {
+          this.safeSetText('statusIndicator', this.ai.goalAchievedCount > 0 ? 'ゴール記憶再現中' : '自律探索中');
+          this.safeSetClass(
+            'statusIndicator',
+            'flex-1 min-w-0 py-1 px-2 rounded-lg text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-center truncate'
+          );
+          this.safeSetText('hudEffectSlot', '通常速度 1.0x');
+          this.safeSetClass(
+            'hudEffectSlot',
+            'flex-1 min-w-0 h-[26px] px-2 rounded-lg border border-slate-800/80 bg-slate-950/60 flex items-center justify-center text-[11px] font-mono-num text-slate-500 truncate'
+          );
+        }
+
+        this.safeSetText('hudTimer', `${elapsed.toFixed(1)} / ${MAX_EPISODE_TIME.toFixed(1)}s`);
+        this.safeSetText('hudCurrentScore', `${(this.episodeMaxProgress * 100).toFixed(1)}%`);
+        this.safeSetText('hudBestScore', `${(this.ai.bestProgressPct * 100).toFixed(1)}%`);
+        this.safeSetText('hudGoals', String(this.goals));
+        this.safeSetText('hudDeaths', String(this.deaths));
+
+        // 右パネル指標
+        this.safeSetText('episodeCount', `試行 #${this.episode}`);
+        const scoreEl = document.getElementById('totalScoreDisplay');
+        if (scoreEl) {
+          scoreEl.textContent = this.totalScore > 0 ? `+${this.totalScore}` : String(this.totalScore);
+          scoreEl.className = `font-mono-num text-xl sm:text-2xl font-bold truncate ${
+            this.totalScore > 0 ? 'text-emerald-400' : this.totalScore < 0 ? 'text-rose-400' : 'text-slate-100'
+          }`;
+        }
+
+        const credPct = (this.ai.credibilityScore * 100).toFixed(1);
+        const explorePct = (this.ai.explorationRate * 100).toFixed(1);
+        this.safeSetText('credibilityDisplay', `${credPct}%`);
+        this.safeSetText('credBarText', `${credPct}%`);
+        this.safeSetWidth('credBarFill', `${credPct}%`);
+        this.safeSetText('exploreBarText', `${explorePct}%`);
+        this.safeSetWidth('exploreBarFill', `${explorePct}%`);
+        this.safeSetText('goalCountBadge', `ゴール到達: ${this.goals}回`);
+
+        // フェーズバッジ
+        if (this.ai.goalAchievedCount > 0) {
+          this.safeSetText('phaseBadge', '👑 ゴール軌道ロック済');
+        } else if (this.ai.learnedEpisodes === 0) {
+          this.safeSetText('phaseBadge', '初期ランダム探索中');
+        } else {
+          this.safeSetText('phaseBadge', `空間学習収束中 (最高 ${(this.ai.bestProgressPct * 100).toFixed(0)}%)`);
+        }
+
+        // 位相シフト＆重点探索区間
+        const totalShiftDeg = (this.ai.learnedEpisodes * GAME_SHIFT_DEG) % 360;
+        this.safeSetText('angleShiftBadge', `位相シフト: +${totalShiftDeg.toFixed(1)}°`);
+
+        const sweepTarget = this.ai.getCurrentSweepTarget();
+        if (sweepTarget) {
+          this.safeSetText(
+            'sweepTargetLabel',
+            `${sweepTarget.sw.pctLabel}地点 (${sweepTarget.sw.lap}/${SWEEP_LAPS}周 · ${sweepTarget.targetDeg.toFixed(1)}°)`
+          );
+        } else {
+          this.safeSetText('sweepTargetLabel', '全20区間 360°×10周 完了 👑');
+        }
+      }
+
+      renderMilestoneGrid() {
+        const grid = document.getElementById('milestoneGrid');
+        if (!grid) return;
+
+        grid.innerHTML = this.ai.milestoneSweeps
+          .map((sw) => {
+            const timeStr = Number.isFinite(sw.bestTime) ? `${sw.bestTime.toFixed(1)}s` : '--.-s';
+            const statusStr = sw.completed ? '👑確定' : `${sw.lap}/${SWEEP_LAPS}周`;
+            const cardStyle = sw.completed
+              ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
+              : Number.isFinite(sw.bestTime)
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+              : 'bg-slate-950/80 border-slate-800/90 text-slate-400';
+
+            return `
+              <div class="rounded-lg border px-2 py-1 ${cardStyle} flex flex-col justify-between min-w-0">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="font-bold">${sw.pctLabel}</span>
+                  <span class="text-[10px] opacity-85">${statusStr}</span>
+                </div>
+                <div class="text-[10px] opacity-90 truncate">${timeStr}</div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      drawChart() {
+        const canvas = this.chartCanvas;
+        const ctx = this.chartCtx;
+        if (!canvas || !ctx) return;
+
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.floor(rect.width * dpr);
+        canvas.height = Math.floor(rect.height * dpr);
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const w = rect.width;
+        const h = rect.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const data = this.scoreHistory;
+        if (data.length < 2) {
+          ctx.restore();
+          return;
+        }
+
+        const minVal = Math.min(-2, ...data);
+        const maxVal = Math.max(2, ...data);
+        const range = Math.max(1, maxVal - minVal);
+
+        // 0ライン
+        const zeroY = h - ((0 - minVal) / range) * (h - 16) - 8;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(0, zeroY);
+        ctx.lineTo(w, zeroY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // スコア折れ線
+        ctx.strokeStyle = '#6366f1';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        data.forEach((val, idx) => {
+          const x = (idx / (data.length - 1)) * (w - 12) + 6;
+          const y = h - ((val - minVal) / range) * (h - 16) - 8;
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        // 最新ポイント
+        const lastVal = data[data.length - 1];
+        const lastX = w - 6;
+        const lastY = h - ((lastVal - minVal) / range) * (h - 16) - 8;
+        ctx.fillStyle = lastVal >= 0 ? '#34d399' : '#fb7185';
+        ctx.beginPath();
+        ctx.arc(lastX, lastY, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      render() {
+        const ctx = this.ctx;
+        const w = this.canvas.width;
+        const h = this.canvas.height;
+
+        // 背景塗りつぶし
+        ctx.fillStyle = '#060911';
+        ctx.fillRect(0, 0, w, h);
+
+        // 1. 床タイル描画
+        for (let y = 0; y < ROWS; y++) {
+          for (let x = 0; x < COLS; x++) {
+            if (!this.map.isFloor(x, y)) continue;
+            const isRoom = x <= 4;
+            ctx.fillStyle = isRoom ? '#131c31' : '#0f172a';
+            ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+
+            ctx.strokeStyle = 'rgba(51, 65, 85, 0.28)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x * TILE + 0.5, y * TILE + 0.5, TILE - 1, TILE - 1);
+          }
+        }
+
+        // スタート部屋ラベル
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.font = 'bold 11px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('START ROOM', 3 * TILE, 7.6 * TILE);
+
+        // 2. ゴールエリア描画
+        const gr = this.map.goalRect;
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.25)';
+        ctx.fillRect(gr.x + 2, gr.y + 2, gr.w - 4, gr.h - 4);
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(gr.x + 2, gr.y + 2, gr.w - 4, gr.h - 4);
+
+        ctx.fillStyle = '#34d399';
+        ctx.font = 'bold 10px JetBrains Mono, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('GOAL', gr.x + gr.w * 0.5, gr.y + gr.h * 0.5);
+
+        // 3. 最短距離線＆5%刻み地点の見える化（AI自身はこの線の存在を知らない）
+        if (this.showShortestPath && this.map.shortestPathPoints.length > 1) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          this.map.shortestPathPoints.forEach((pt, idx) => {
+            if (idx === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+          });
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // 5%〜95%の各地点ノードとラベル
+          for (const mk of this.map.milestoneMarkers) {
+            const sw = this.ai.milestoneSweeps[mk.index];
+            const isCompleted = sw && sw.completed;
+            const isPassedNow = this.episodeMaxProgress * 100 >= mk.pct;
+
+            ctx.beginPath();
+            ctx.arc(mk.x, mk.y, isCompleted ? 4.5 : 3.5, 0, Math.PI * 2);
+            if (isCompleted) {
+              ctx.fillStyle = '#fbbf24';
+              ctx.strokeStyle = '#fef08a';
+            } else if (isPassedNow) {
+              ctx.fillStyle = '#10b981';
+              ctx.strokeStyle = '#a7f3d0';
+            } else {
+              ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+              ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+            }
+            ctx.lineWidth = 1.5;
+            ctx.fill();
+            ctx.stroke();
+
+            // ラベルが見切れないよう位置調整
+            const labelY = mk.y < 18 ? mk.y + 11 : mk.y - 8;
+            ctx.fillStyle = isCompleted ? '#fde047' : isPassedNow ? '#6ee7b7' : 'rgba(253, 224, 71, 0.8)';
+            ctx.font = '600 9px JetBrains Mono, monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`${mk.pct}%`, mk.x, labelY);
+          }
+          ctx.restore();
+        }
+
+        // 4. 壁セグメント描画（白壁・赤壁・青壁）
+        for (const wall of this.map.walls) {
+          ctx.save();
+          ctx.lineCap = 'round';
+          if (wall.type === 'red') {
+            ctx.strokeStyle = '#f43f5e';
+            ctx.lineWidth = 4.5;
+            ctx.shadowColor = '#f43f5e';
+            ctx.shadowBlur = 8;
+          } else if (wall.type === 'blue') {
+            ctx.strokeStyle = '#3b82f6';
+            ctx.lineWidth = 4.5;
+            ctx.shadowColor = '#3b82f6';
+            ctx.shadowBlur = 8;
+          } else {
+            ctx.strokeStyle = '#f8fafc';
+            ctx.lineWidth = 3;
+          }
+
+          ctx.beginPath();
+          ctx.moveTo(wall.x1, wall.y1);
+          ctx.lineTo(wall.x2, wall.y2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 5. エージェント（四角）と軌跡・センサー視線の描画
+        const ag = this.agent;
+        if (ag) {
+          // 軌跡トレイル
+          if (ag.trail.length > 1) {
+            ctx.save();
+            ctx.strokeStyle = ag.boostTimer > 0 ? 'rgba(59, 130, 246, 0.5)' : 'rgba(129, 140, 248, 0.42)';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ag.trail.forEach((pt, idx) => {
+              if (idx === 0) ctx.moveTo(pt.x, pt.y);
+              else ctx.lineTo(pt.x, pt.y);
+            });
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          if (ag.alive) {
+            // 12方向センサー視線（薄く表示）
+            if (Array.isArray(ag.rays)) {
+              ctx.save();
+              for (const r of ag.rays) {
+                const ex = ag.x + Math.cos(r.angle) * r.dist;
+                const ey = ag.y + Math.sin(r.angle) * r.dist;
+                ctx.strokeStyle =
+                  r.wallType === 'red'
+                    ? 'rgba(244, 63, 94, 0.22)'
+                    : r.wallType === 'blue'
+                    ? 'rgba(59, 130, 246, 0.22)'
+                    : 'rgba(148, 163, 184, 0.10)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(ag.x, ag.y);
+                ctx.lineTo(ex, ey);
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+
+            // エージェント本体（四角形）
+            ctx.save();
+            ctx.translate(ag.x, ag.y);
+
+            const isBoosted = ag.boostTimer > 0;
+            ctx.fillStyle = isBoosted ? '#38bdf8' : '#fbbf24';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.shadowColor = isBoosted ? '#38bdf8' : '#f59e0b';
+            ctx.shadowBlur = isBoosted ? 14 : 10;
+
+            ctx.fillRect(-ag.halfSize, -ag.halfSize, ag.size, ag.size);
+            ctx.strokeRect(-ag.halfSize, -ag.halfSize, ag.size, ag.size);
+
+            // 進行方向インジケーター（短い先端ライン）
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(ag.angle) * (ag.halfSize + 2), Math.sin(ag.angle) * (ag.halfSize + 2));
+            ctx.stroke();
+
+            ctx.restore();
+          }
+        }
+        // ※デス画面オーバーレイは表示せず、ワールド全体が常に見える状態を維持
+      }
+
+      loop(now) {
+        try {
+          const dt = (now - this.lastFrameTime) / 1000;
+          this.lastFrameTime = now;
+          this.update(dt);
+          this.render();
+        } catch (err) {
+          console.error('Simulation loop error:', err);
+        }
+        requestAnimationFrame((t) => this.loop(t));
+      }
+    }
+
+    window.onload = function () {
+      const sim = new SimulationEngine();
+      requestAnimationFrame((t) => sim.loop(t));
+    };
+  </script>
+</body>
+</html>
